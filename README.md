@@ -58,43 +58,10 @@ No necesitas tener el microcontrolador conectado para abrir y revisar la web en 
 - `npm run dev` — levanta la web en `http://localhost:3000` con recarga automática al guardar cambios.
 - `npm run dev:lan` — levanta la web accesible en la red local para el NodeMCU ESP8266.
 - `npm run build` — comprueba que la aplicación compila sin errores antes de subir cambios.
-
+  
 ---
 
-## 2. Guía para el equipo de diseño / estética de la interfaz
-
-La lógica funcional (conexión con el sensor, API, Firestore, alertas, calendario e historial) **ya está implementada y probada**. El foco del equipo de diseño es mejorar el aspecto visual, la redacción amigable para el usuario final y la presentación de las pantallas **sin alterar el código funcional**.
-
-### Qué SÍ pueden modificar
-- **Estilos visuales (CSS):**
-  - `web/app/assets/css/main.css` → colores (`:root`), tipografía, bordes, sombras, botones, tarjetas, tamaños, espaciados y diseño responsive para celular/escritorio.
-- **Estructura visual, textos y mensajes visibles en pantalla** (solo dentro de la sección `<template>` de cada archivo):
-  - `web/app/layouts/default.vue` → encabezado, logo/marca, menú de navegación, pie de página, y **quitar u ocultar etiquetas técnicas o mensajes que mencionen "Firestore" / "Modo local" / errores técnicos** para dejar una interfaz limpia de cara al usuario final.
-  - `web/app/pages/index.vue` → vista **`Datos en Tiempo Real`** (tarjetas, textos, distribución visual).
-  - `web/app/pages/calendario.vue` → vista **`Calendario de Riego`**.
-  - `web/app/pages/sensores.vue` → vista **`Conectar Sensores`** (estética de pasos e instrucciones de solución).
-  - `web/app/pages/historial.vue` → vista **`Historial`** (colores de la gráfica, tarjetas de resumen y tabla).
-
-### Qué NO se debe modificar (para no romper el funcionamiento)
-- **No tocar la lógica dentro de `<script setup>`** de las páginas ni quitar directivas de Vue como `v-model`, `@click`, `@submit.prevent`, `v-for` o `v-if` vinculadas a datos/botones.
-- **No modificar estos archivos funcionales:**
-  - `web/app/composables/useGreenhouse.ts`
-  - `web/app/utils/firebase.ts`
-  - `web/server/` (endpoints `/api/readings` y `/api/settings/refresh`)
-  - `web/shared/types/greenhouse.ts`
-  - `web/nuxt.config.ts`
-  - `firmware/` y `firestore.rules`
-- Mantener los nombres principales de las 4 vistas del menú (`Datos en Tiempo Real`, `Calendario de Riego`, `Conectar Sensores` e `Historial`), ya que están alineados con los requerimientos del curso.
-
-### Flujo recomendado para subir cambios de diseño (GitHub Desktop)
-1. Crea una rama nueva desde `main` (por ejemplo: `diseno-interfaz` o `mejoras-ui`).
-2. Edita estilos/textos viendo los cambios en vivo en `http://localhost:3000` (`npm run dev`).
-3. Antes de hacer commit, ejecuta `npm run build` dentro de `web/` para confirmar que no quedó ninguna etiqueta HTML sin cerrar ni error de compilación.
-4. Sube tu rama y abre un **Pull Request** hacia `main` para revisión antes de integrar.
-
----
-
-## 3. Vistas disponibles en el prototipo
+## 2. Vistas disponibles en el prototipo
 
 - **`/` — Datos en Tiempo Real:** Medidor visual de humedad (0–100 %), `ADC crudo`, contador en vivo *"hace X s"*, rangos óptimos editables, próximo riego y centro de alertas recientes.
 - **`/calendario` — Calendario de Riego:** Próximo riego con cuenta regresiva, creación/edición/activación/eliminación de horarios y recordatorios automáticos.
@@ -103,7 +70,7 @@ La lógica funcional (conexión con el sensor, API, Firestore, alertas, calendar
 
 ---
 
-## 4. Exportar el modelo de datos (Avance 1)
+## 3. Exportar el modelo de datos (Avance 1)
 
 1. Abre [https://app.diagrams.net](https://app.diagrams.net).
 2. Selecciona **Abrir diagrama existente** y carga `docs/diagramas/modelo-datos.drawio`.
