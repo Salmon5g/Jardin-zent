@@ -1,0 +1,76 @@
+<mxfile host="app.diagrams.net" modified="2026-11-29T23:45:00.000Z" agent="Jardin-Zent" version="24.7.17" type="device">
+  <diagram id="modelo-datos-firestore" name="Modelo de Datos Firestore">
+    <mxGraphModel dx="1220" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="title" value="Modelo de Datos — Prototipo Web de Monitoreo de Orquídeas (Firebase Firestore)" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=18;fontStyle=1;fontColor=#1B4332;" vertex="1" parent="1">
+          <mxGeometry x="120" y="20" width="920" height="40" as="geometry" />
+        </mxCell>
+
+        <!-- settings/greenhouse -->
+        <mxCell id="col_settings" value="settings / greenhouse&#xa;(Documento único de configuración)" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#D8F3DC;strokeColor=#2D6A4F;fontColor=#1B4332;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="90" width="270" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="col_settings_f1" value="PK id: &quot;greenhouse&quot; (string)&#xa;humidityTarget: number (80)&#xa;humidityMin: number (75)&#xa;humidityMax: number (85)&#xa;tempMin: number (18)&#xa;tempMax: number (24)&#xa;tempNightTarget: number (18)&#xa;tempDayTarget: number (24)&#xa;historyIntervalMinutes: number (60)&#xa;staleThresholdSeconds: number (120)&#xa;simulationEnabled: boolean&#xa;updatedAt: timestamp" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=11;" vertex="1" parent="col_settings">
+          <mxGeometry y="42" width="270" height="188" as="geometry" />
+        </mxCell>
+
+        <!-- sensors -->
+        <mxCell id="col_sensors" value="sensors / {sensorId}&#xa;(Estado en vivo y última lectura)" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#E0F2FE;strokeColor=#0369A1;fontColor=#0C4A6E;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="410" y="90" width="290" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="col_sensors_f1" value="PK sensorId: string&#xa;name: string&#xa;hardwareModel: string (DHT22/SHT31)&#xa;boardModel: string (ESP32/Arduino)&#xa;connectionType: wifi | bluetooth | simulated&#xa;status: online | stale | offline | error&#xa;lastReading.humidity: number (% HR)&#xa;lastReading.temperature: number (°C)&#xa;lastReading.recordedAt: timestamp&#xa;lastSeenAt: timestamp&#xa;lastError: string | null" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=11;" vertex="1" parent="col_sensors">
+          <mxGeometry y="42" width="290" height="188" as="geometry" />
+        </mxCell>
+
+        <!-- readings -->
+        <mxCell id="col_readings" value="readings / {readingId}&#xa;(Historial según frecuencia RF5/RF6)" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#EDE9FE;strokeColor=#6D28D9;fontColor=#4C1D95;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="810" y="90" width="290" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="col_readings_f1" value="PK readingId: string (auto-id)&#xa;FK sensorId: string&#xa;humidity: number (% HR)&#xa;temperature: number (°C)&#xa;conditionStatus: optimal | warning | critical&#xa;source: hardware | simulated&#xa;intervalMinutes: number&#xa;recordedAt: timestamp" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=11;" vertex="1" parent="col_readings">
+          <mxGeometry y="42" width="290" height="148" as="geometry" />
+        </mxCell>
+
+        <!-- wateringSchedules -->
+        <mxCell id="col_schedules" value="wateringSchedules / {scheduleId}&#xa;(Calendario de riego RF1/RF2)" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#FEF3C7;strokeColor=#B45309;fontColor=#78350F;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="400" width="270" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="col_schedules_f1" value="PK scheduleId: string&#xa;label: string&#xa;daysOfWeek: number[] (0=Dom..6=Sab)&#xa;time: string (HH:mm)&#xa;enabled: boolean&#xa;notes: string&#xa;lastTriggeredAt: timestamp | null&#xa;createdAt / updatedAt: timestamp" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=11;" vertex="1" parent="col_schedules">
+          <mxGeometry y="42" width="270" height="148" as="geometry" />
+        </mxCell>
+
+        <!-- alerts -->
+        <mxCell id="col_alerts" value="alerts / {alertId}&#xa;(Notificaciones y alertas RF2 / RF4)" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=42;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;fillColor=#FEE2E2;strokeColor=#B91C1C;fontColor=#7F1D1D;rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="410" y="400" width="290" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="col_alerts_f1" value="PK alertId: string&#xa;type: watering | humidity | temperature | disconnect&#xa;severity: info | warning | critical&#xa;FK sensorId: string | null&#xa;FK scheduleId: string | null&#xa;message: string&#xa;acknowledged: boolean&#xa;createdAt: timestamp" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;fontSize=11;" vertex="1" parent="col_alerts">
+          <mxGeometry y="42" width="290" height="148" as="geometry" />
+        </mxCell>
+
+        <!-- Flow note -->
+        <mxCell id="flow_box" value="Flujo de arquitectura Industria 4.0&#xa;1. Sensor (DHT22/SHT31) → Microcontrolador (ESP32/Arduino)&#xa;2. Transmisión Wi-Fi / Bluetooth → Endpoint /api/readings&#xa;3. Actualiza sensors/{id}.lastReading (Vista en Tiempo Real)&#xa;4. Si cumple historyIntervalMinutes → Inserta en readings/&#xa;5. Si sale de rangos (settings/greenhouse) → Inserta en alerts/" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8FAFC;strokeColor=#64748B;align=left;spacingLeft=12;spacingTop=8;fontSize=11;verticalAlign=top;" vertex="1" parent="1">
+          <mxGeometry x="770" y="400" width="350" height="140" as="geometry" />
+        </mxCell>
+
+        <!-- Edges -->
+        <mxCell id="edge_sensors_readings" value="1 : N&#xa;(por frecuencia)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;strokeColor=#6D28D9;fontSize=10;" edge="1" parent="1" source="col_sensors" target="col_readings">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="edge_sensors_alerts" value="1 : N&#xa;(fuera de rango / desconexión)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;strokeColor=#B91C1C;fontSize=10;" edge="1" parent="1" source="col_sensors" target="col_alerts">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="edge_schedules_alerts" value="1 : N&#xa;(recordatorio riego)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;endArrow=ERmany;startArrow=ERone;strokeColor=#B45309;fontSize=10;" edge="1" parent="1" source="col_schedules" target="col_alerts">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="edge_settings_sensors" value="define umbrales&#xa;y frecuencia" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;endArrow=open;strokeColor=#2D6A4F;fontSize=10;" edge="1" parent="1" source="col_settings" target="col_sensors">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
