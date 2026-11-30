@@ -20,7 +20,8 @@ import type {
 } from '#shared/types/greenhouse'
 import { ensureOptionalAnonymousAuth, getFirebaseClient } from '~/utils/firebase'
 
-const STORAGE_KEY = 'jardin-zent-state-v1'
+const LEGACY_STORAGE_KEY = 'jardin-zent-state-v1'
+const STORAGE_KEY = 'jardin-zent-state-v2'
 
 export type FirestoreSyncStatus = 'local' | 'connecting' | 'connected' | 'error'
 
@@ -32,96 +33,38 @@ interface PersistedState {
   alerts: GreenhouseAlert[]
 }
 
-function buildInitialReadings(): EnvironmentalReading[] {
-  const now = Date.now()
-  const samples = [
-    { hoursAgo: 6, humidity: 78.5, temperature: 19.4 },
-    { hoursAgo: 5, humidity: 79.2, temperature: 20.1 },
-    { hoursAgo: 4, humidity: 80.4, temperature: 21.3 },
-    { hoursAgo: 3, humidity: 81.1, temperature: 22.4 },
-    { hoursAgo: 2, humidity: 79.8, temperature: 22.8 },
-    { hoursAgo: 1, humidity: 80.2, temperature: 21.9 },
-    { hoursAgo: 0, humidity: 79.6, temperature: 21.2 }
-  ]
-
-  return samples.map((sample, index) => ({
-    id: `seed-${index + 1}`,
-    sensorId: 'sensor-principal',
-    humidity: sample.humidity,
-    temperature: sample.temperature,
-    conditionStatus: 'optimal',
-    source: 'simulated',
-    intervalMinutes: 60,
-    recordedAt: new Date(now - sample.hoursAgo * 60 * 60 * 1000).toISOString()
-  }))
-}
-
 function defaultState(): PersistedState {
   const nowIso = new Date().toISOString()
-  const initialReadings = buildInitialReadings()
-  const latest = initialReadings[initialReadings.length - 1]!
 
   return {
     settings: {
       humidityTarget: 80,
       humidityMin: 75,
       humidityMax: 85,
-      tempMin: 18,
-      tempMax: 24,
-      tempNightTarget: 18,
-      tempDayTarget: 24,
       historyIntervalMinutes: 60,
       staleThresholdSeconds: 120,
-      simulationEnabled: true,
       updatedAt: nowIso
     },
-    schedules: [
-      {
-        id: 'sch-1',
-        label: 'Riego matutino orquídeas',
-        daysOfWeek: [1, 3, 5],
-        time: '08:30',
-        enabled: true,
-        notes: 'Aplicar humedad pareja sin encharcar las raíces.',
-        lastTriggeredAt: null,
-        createdAt: nowIso,
-        updatedAt: nowIso
-      },
-      {
-        id: 'sch-2',
-        label: 'Revisión de sustrato fin de semana',
-        daysOfWeek: [6],
-        time: '10:00',
-        enabled: false,
-        notes: 'Verificar ventilación y drenaje.',
-        lastTriggeredAt: null,
-        createdAt: nowIso,
-        updatedAt: nowIso
-      }
-    ],
+    schedules: [],
     sensor: {
       id: 'sensor-principal',
       name: 'Invernadero Principal — Zona A',
-      hardwareModel: 'DHT22 (simulado)',
-      boardModel: 'ESP32',
-      connectionType: 'simulated',
-      status: 'online',
-      lastReading: {
-        humidity: latest.humidity,
-        temperature: latest.temperature,
-        recordedAt: latest.recordedAt
-      },
-      lastSeenAt: latest.recordedAt,
+      hardwareModel: 'HW-390 Capacitive v2.0.0',
+      boardModel: 'NodeMCU ESP8266',
+      sensorKind: 'soil-capacitive',
+      connectionType: 'wifi',
+      status: 'offline',
+      lastReading: null,
+      lastSeenAt: null,
       lastError: null
     },
-    readings: initialReadings,
+    readings: [],
     alerts: []
   }
 }
 
-export function evaluateCondition(
+export function evaluateHumidityCondition(
   humidity: number,
-  temperature: number,
   settings: GreenhouseSettings
 ): { status: ConditionStatus; reasons: string[]; advice: string } {
   const reasons: string[] = []
@@ -129,37 +72,24 @@ export function evaluateCondition(
 
   if (humidity < settings.humidityMin) {
     reasons.push(`Humedad baja (${humidity.toFixed(1)} %, mínimo ${settings.humidityMin} %)`)
-    if (humidity < settings.humidityMin - 8) critical = true
+    if (humidity < settings.humidityMin - 15) critical = true
   } else if (humidity > settings.humidityMax) {
     reasons.push(`Humedad alta (${humidity.toFixed(1)} %, máximo ${settings.humidityMax} %)`)
-    if (humidity > settings.humidityMax + 8) critical = true
-  }
-
-  if (temperature < settings.tempMin) {
-    reasons.push(`Temperatura baja (${temperature.toFixed(1)} °C, mínimo ${settings.tempMin} °C)`)
-    if (temperature < settings.tempMin - 3) critical = true
-  } else if (temperature > settings.tempMax) {
-    reasons.push(`Temperatura alta (${temperature.toFixed(1)} °C, máximo ${settings.tempMax} °C)`)
-    if (temperature > settings.tempMax + 3) critical = true
+    if (humidity > settings.humidityMax + 10) critical = true
   }
 
   if (reasons.length === 0) {
-    const hour = new Date().getHours()
-    const isDay = hour >= 7 && hour < 20
-    const advice = isDay
-      ? 'Microclima diurno estable. Mantener ventilación suave y objetivo cercano a 80 % HR / 21–24 °C.'
-      : 'Microclima nocturno estable. Temperatura fresca adecuada para el descanso de las orquídeas (18–20 °C).'
-    return { status: 'optimal', reasons: [], advice }
+    return {
+      status: 'optimal',
+      reasons: [],
+      advice: `Humedad dentro del rango óptimo (${settings.humidityMin} % – ${settings.humidityMax} %). Mantener el calendario de riego actual.`
+    }
   }
 
   const advice =
     humidity < settings.humidityMin
-      ? 'Recomendación: aumentar humedad ambiental mediante nebulización o bandejas de agua.'
-      : humidity > settings.humidityMax
-        ? 'Recomendación: mejorar ventilación para evitar condensación y hongos.'
-        : temperature > settings.tempMax
-          ? 'Recomendación: ventilar y revisar malla sombra del invernadero.'
-          : 'Recomendación: resguardar corrientes frías para evitar estrés térmico.'
+      ? 'Recomendación: aplicar riego ligero o nebulización para acercar la humedad al objetivo (~80 %).'
+      : 'Recomendación: mejorar ventilación y drenaje para evitar exceso de humedad y aparición de hongos.'
 
   return {
     status: critical ? 'critical' : 'warning',
@@ -238,7 +168,21 @@ export function useGreenhouse() {
         dbStatus.value = 'connected'
         dbError.value = null
         if (snap.exists()) {
-          settings.value = { ...settings.value, ...(snap.data() as Partial<GreenhouseSettings>) }
+          const data = snap.data() as Partial<GreenhouseSettings>
+          settings.value = {
+            humidityTarget: typeof data.humidityTarget === 'number' ? data.humidityTarget : settings.value.humidityTarget,
+            humidityMin: typeof data.humidityMin === 'number' ? data.humidityMin : settings.value.humidityMin,
+            humidityMax: typeof data.humidityMax === 'number' ? data.humidityMax : settings.value.humidityMax,
+            historyIntervalMinutes:
+              typeof data.historyIntervalMinutes === 'number'
+                ? data.historyIntervalMinutes
+                : settings.value.historyIntervalMinutes,
+            staleThresholdSeconds:
+              typeof data.staleThresholdSeconds === 'number'
+                ? data.staleThresholdSeconds
+                : settings.value.staleThresholdSeconds,
+            updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : settings.value.updatedAt
+          }
           persistLocal()
         } else {
           void syncWrite(() => setDoc(doc(db, 'settings', 'greenhouse'), settings.value))
@@ -252,7 +196,14 @@ export function useGreenhouse() {
       (snap) => {
         dbStatus.value = 'connected'
         if (snap.exists()) {
-          sensor.value = { ...sensor.value, ...(snap.data() as Partial<SensorDevice>), id: snap.id }
+          const raw = snap.data() as Partial<SensorDevice>
+          sensor.value = {
+            ...sensor.value,
+            ...raw,
+            connectionType: raw.connectionType === 'bluetooth' ? 'bluetooth' : 'wifi',
+            id: snap.id
+          }
+          checkStaleSensor()
           persistLocal()
         } else {
           void syncWrite(() => setDoc(doc(db, 'sensors', sensor.value.id), sensor.value))
@@ -278,12 +229,12 @@ export function useGreenhouse() {
       query(collection(db, 'readings'), orderBy('recordedAt', 'desc'), limit(60)),
       (snap) => {
         dbStatus.value = 'connected'
-        if (!snap.empty) {
-          readings.value = snap.docs
-            .map((d) => ({ ...(d.data() as Omit<EnvironmentalReading, 'id'>), id: d.id }))
-            .reverse()
-          persistLocal()
-        }
+        const hardwareOnly: EnvironmentalReading[] = snap.docs
+          .map((d) => ({ ...(d.data() as Omit<EnvironmentalReading, 'id'>), id: d.id }))
+          .filter((item) => item.source === 'hardware')
+          .reverse()
+        readings.value = hardwareOnly
+        persistLocal()
       },
       onFirestoreError
     )
@@ -292,7 +243,9 @@ export function useGreenhouse() {
       query(collection(db, 'alerts'), orderBy('createdAt', 'desc'), limit(30)),
       (snap) => {
         dbStatus.value = 'connected'
-        alerts.value = snap.docs.map((d) => ({ ...(d.data() as Omit<GreenhouseAlert, 'id'>), id: d.id }))
+        alerts.value = snap.docs
+          .map((d) => ({ ...(d.data() as Omit<GreenhouseAlert, 'id'>), id: d.id }))
+          .filter((a) => (a.type as string) !== 'temperature')
         persistLocal()
       },
       onFirestoreError
@@ -302,6 +255,10 @@ export function useGreenhouse() {
   function hydrate() {
     if (!import.meta.client || hydrated.value) return
     hydrated.value = true
+
+    // Elimina caché de la versión anterior que contenía lecturas simuladas.
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
+
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (raw) {
@@ -309,11 +266,13 @@ export function useGreenhouse() {
         if (parsed.settings) settings.value = { ...settings.value, ...parsed.settings }
         if (Array.isArray(parsed.schedules)) schedules.value = parsed.schedules
         if (parsed.sensor) sensor.value = { ...sensor.value, ...parsed.sensor }
-        if (Array.isArray(parsed.readings) && parsed.readings.length > 0) readings.value = parsed.readings
+        if (Array.isArray(parsed.readings)) {
+          readings.value = parsed.readings.filter((r) => r.source === 'hardware')
+        }
         if (Array.isArray(parsed.alerts)) alerts.value = parsed.alerts
       }
     } catch {
-      // Si el almacenamiento local está dañado, se conserva el estado por defecto.
+      // Si el almacenamiento local está dañado, se inicia limpio.
     }
 
     void connectFirestore()
@@ -348,67 +307,6 @@ export function useGreenhouse() {
     if (db) {
       void syncWrite(() => updateDoc(doc(db, 'alerts', id), { acknowledged: true }))
     }
-  }
-
-  function recordReading(
-    humidity: number,
-    temperature: number,
-    options?: { source?: 'hardware' | 'simulated'; forceHistory?: boolean }
-  ) {
-    const nowIso = new Date().toISOString()
-    const evaluation = evaluateCondition(humidity, temperature, settings.value)
-
-    sensor.value = {
-      ...sensor.value,
-      status: 'online',
-      lastError: null,
-      lastSeenAt: nowIso,
-      lastReading: {
-        humidity: Number(humidity.toFixed(1)),
-        temperature: Number(temperature.toFixed(1)),
-        recordedAt: nowIso
-      }
-    }
-
-    const { db } = getFirebaseClient()
-    if (db) {
-      void syncWrite(() => setDoc(doc(db, 'sensors', sensor.value.id), sensor.value, { merge: true }))
-    }
-
-    const lastRecorded = readings.value[readings.value.length - 1]
-    const elapsedMs = lastRecorded ? Date.now() - new Date(lastRecorded.recordedAt).getTime() : Infinity
-    const intervalMs = settings.value.historyIntervalMinutes * 60 * 1000
-
-    if (options?.forceHistory || elapsedMs >= intervalMs) {
-      const newReading: EnvironmentalReading = {
-        id: `rd-${Date.now()}`,
-        sensorId: sensor.value.id,
-        humidity: Number(humidity.toFixed(1)),
-        temperature: Number(temperature.toFixed(1)),
-        conditionStatus: evaluation.status,
-        source: options?.source || 'simulated',
-        intervalMinutes: settings.value.historyIntervalMinutes,
-        recordedAt: nowIso
-      }
-      readings.value = [...readings.value, newReading].slice(-120)
-
-      if (db) {
-        const { id, ...rest } = newReading
-        void syncWrite(() => setDoc(doc(db, 'readings', id), rest))
-      }
-    }
-
-    if (evaluation.status !== 'optimal') {
-      pushAlert({
-        type: humidity < settings.value.humidityMin || humidity > settings.value.humidityMax ? 'humidity' : 'temperature',
-        severity: evaluation.status === 'critical' ? 'critical' : 'warning',
-        sensorId: sensor.value.id,
-        scheduleId: null,
-        message: evaluation.reasons.join(' · ')
-      })
-    }
-
-    persistLocal()
   }
 
   function addOrUpdateSchedule(input: {
@@ -522,40 +420,10 @@ export function useGreenhouse() {
   }
 
   function updateConnectionMode(connectionType: ConnectionType) {
-    const nowIso = new Date().toISOString()
     sensor.value = {
       ...sensor.value,
-      connectionType,
-      hardwareModel: connectionType === 'simulated' ? 'DHT22 (simulado)' : 'DHT22 / SHT31',
-      status: connectionType === 'simulated' ? 'online' : sensor.value.status
+      connectionType
     }
-    settings.value = {
-      ...settings.value,
-      simulationEnabled: connectionType === 'simulated',
-      updatedAt: nowIso
-    }
-    persistLocal()
-
-    const { db } = getFirebaseClient()
-    if (db) {
-      void syncWrite(() => setDoc(doc(db, 'sensors', sensor.value.id), sensor.value, { merge: true }))
-      void syncWrite(() => setDoc(doc(db, 'settings', 'greenhouse'), settings.value, { merge: true }))
-    }
-  }
-
-  function simulateConnectionFailure(reason = 'No se recibió respuesta del sensor en los últimos 15 segundos.') {
-    sensor.value = {
-      ...sensor.value,
-      status: 'error',
-      lastError: reason
-    }
-    pushAlert({
-      type: 'disconnect',
-      severity: 'critical',
-      sensorId: sensor.value.id,
-      scheduleId: null,
-      message: `Fallo de conexión con el sensor: ${reason}`
-    })
     persistLocal()
 
     const { db } = getFirebaseClient()
@@ -565,31 +433,60 @@ export function useGreenhouse() {
   }
 
   async function verifySensorConnection(): Promise<{ ok: boolean; detail: string }> {
-    if (sensor.value.connectionType === 'simulated') {
-      const hum = 78 + Math.random() * 4.5
-      const temp = 20 + Math.random() * 2.5
-      recordReading(hum, temp, { source: 'simulated', forceHistory: false })
+    try {
+      const res = await $fetch<{
+        latest: { humidity: number; rawAdc?: number | null; recordedAt: string } | null
+      }>('/api/readings')
+
+      const latestTimestamp = sensor.value.lastSeenAt || res.latest?.recordedAt || null
+      if (!latestTimestamp) {
+        sensor.value = {
+          ...sensor.value,
+          status: 'offline',
+          lastError: 'El servidor todavía no ha recibido lecturas desde el NodeMCU ESP8266.'
+        }
+        persistLocal()
+        return { ok: false, detail: sensor.value.lastError! }
+      }
+
+      const ageSeconds = Math.round((Date.now() - new Date(latestTimestamp).getTime()) / 1000)
+      if (ageSeconds > settings.value.staleThresholdSeconds) {
+        sensor.value = {
+          ...sensor.value,
+          status: 'stale',
+          lastError: `Última lectura recibida hace ${ageSeconds} segundos (supera el límite de ${settings.value.staleThresholdSeconds} s).`
+        }
+        persistLocal()
+        return { ok: false, detail: sensor.value.lastError! }
+      }
+
+      if (res.latest) {
+        sensor.value = {
+          ...sensor.value,
+          status: 'online',
+          lastError: null,
+          lastSeenAt: res.latest.recordedAt,
+          lastReading: {
+            humidity: res.latest.humidity,
+            rawAdc: res.latest.rawAdc ?? null,
+            recordedAt: res.latest.recordedAt
+          }
+        }
+        persistLocal()
+      }
+
       return {
         ok: true,
-        detail: 'Conexión simulada verificada correctamente. Lecturas en tiempo real activas.'
+        detail: `Sensor físico en línea. Última lectura recibida hace ${Math.max(0, ageSeconds)} s.`
       }
-    }
-
-    try {
-      const res = await $fetch<{ latest: { humidity: number; temperature: number; recordedAt: string } | null }>(
-        '/api/readings'
-      )
-      if (!res.latest) {
-        simulateConnectionFailure(
-          'El servidor no ha recibido lecturas desde la placa. Verifica Wi-Fi/Bluetooth y el token de ingesta.'
-        )
-        return { ok: false, detail: sensor.value.lastError || 'Sin lecturas del hardware.' }
-      }
-      recordReading(res.latest.humidity, res.latest.temperature, { source: 'hardware' })
-      return { ok: true, detail: 'Conexión con el sensor físico verificada vía /api/readings.' }
     } catch {
-      simulateConnectionFailure('No fue posible consultar el endpoint de lecturas del servidor.')
-      return { ok: false, detail: sensor.value.lastError || 'Error de verificación.' }
+      sensor.value = {
+        ...sensor.value,
+        status: 'error',
+        lastError: 'No fue posible consultar el endpoint /api/readings del servidor.'
+      }
+      persistLocal()
+      return { ok: false, detail: sensor.value.lastError! }
     }
   }
 
@@ -608,13 +505,23 @@ export function useGreenhouse() {
   }
 
   function checkStaleSensor() {
-    if (!sensor.value.lastSeenAt || sensor.value.status === 'error') return
+    if (!sensor.value.lastSeenAt) {
+      sensor.value = { ...sensor.value, status: 'offline' }
+      return
+    }
     const ageSeconds = (Date.now() - new Date(sensor.value.lastSeenAt).getTime()) / 1000
-    if (ageSeconds > settings.value.staleThresholdSeconds && sensor.value.status === 'online') {
+    if (ageSeconds > settings.value.staleThresholdSeconds) {
       sensor.value = {
         ...sensor.value,
         status: 'stale',
         lastError: `Datos sin actualizar hace más de ${Math.round(ageSeconds)} s.`
+      }
+      persistLocal()
+    } else if (sensor.value.status !== 'online') {
+      sensor.value = {
+        ...sensor.value,
+        status: 'online',
+        lastError: null
       }
       persistLocal()
     }
@@ -632,13 +539,11 @@ export function useGreenhouse() {
     hydrate,
     pushAlert,
     acknowledgeAlert,
-    recordReading,
     addOrUpdateSchedule,
     toggleSchedule,
     deleteSchedule,
     checkWateringReminders,
     updateConnectionMode,
-    simulateConnectionFailure,
     verifySensorConnection,
     updateHistoryFrequency,
     checkStaleSensor

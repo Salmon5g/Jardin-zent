@@ -1,11 +1,11 @@
 <script setup lang="ts">
-const { settings, readings, updateHistoryFrequency, recordReading } = useGreenhouse()
+const { settings, readings, updateHistoryFrequency } = useGreenhouse()
 
 const frequencyOptions = [
-  { label: 'Cada 1 minuto (demo/pruebas)', value: 1 },
+  { label: 'Cada 1 minuto', value: 1 },
   { label: 'Cada 15 minutos', value: 15 },
   { label: 'Cada 30 minutos', value: 30 },
-  { label: 'Cada 1 hora (referencia caso)', value: 60 },
+  { label: 'Cada 1 hora', value: 60 },
   { label: 'Cada 2 horas', value: 120 }
 ]
 
@@ -21,21 +21,25 @@ watch(
 
 function saveFrequency() {
   updateHistoryFrequency(selectedFrequency.value)
-  savedMessage.value = `Frecuencia actualizada: se guardará un registro cada ${selectedFrequency.value} min.`
+  savedMessage.value = `Frecuencia actualizada: se guardará un registro histórico cada ${selectedFrequency.value} min.`
 }
 
-function addSamplePoint() {
-  const hum = 76 + Math.random() * 8
-  const temp = 18.5 + Math.random() * 5
-  recordReading(hum, temp, { source: 'simulated', forceHistory: true })
-}
-
-const orderedReadings = computed(() => [...readings.value].slice(-20))
+const orderedReadings = computed(() => [...readings.value].slice(-25))
 const reversedReadings = computed(() => [...readings.value].reverse())
 
 const chartWidth = 720
 const chartHeight = 220
 const pad = 28
+
+function humidityToY(value: number) {
+  const clamped = Math.max(0, Math.min(100, value))
+  return chartHeight - pad - (clamped / 100) * (chartHeight - pad * 2)
+}
+
+const optimalBandY = computed(() => humidityToY(settings.value.humidityMax))
+const optimalBandHeight = computed(() =>
+  Math.max(4, humidityToY(settings.value.humidityMin) - humidityToY(settings.value.humidityMax))
+)
 
 const humidityPoints = computed(() => {
   const list = orderedReadings.value
@@ -46,24 +50,7 @@ const humidityPoints = computed(() => {
         list.length === 1
           ? chartWidth / 2
           : pad + (idx / (list.length - 1)) * (chartWidth - pad * 2)
-      const clamped = Math.max(40, Math.min(100, item.humidity))
-      const y = chartHeight - pad - ((clamped - 40) / 60) * (chartHeight - pad * 2)
-      return `${x.toFixed(1)},${y.toFixed(1)}`
-    })
-    .join(' ')
-})
-
-const temperaturePoints = computed(() => {
-  const list = orderedReadings.value
-  if (list.length === 0) return ''
-  return list
-    .map((item, idx) => {
-      const x =
-        list.length === 1
-          ? chartWidth / 2
-          : pad + (idx / (list.length - 1)) * (chartWidth - pad * 2)
-      const clamped = Math.max(10, Math.min(35, item.temperature))
-      const y = chartHeight - pad - ((clamped - 10) / 25) * (chartHeight - pad * 2)
+      const y = humidityToY(item.humidity)
       return `${x.toFixed(1)},${y.toFixed(1)}`
     })
     .join(' ')
@@ -83,11 +70,8 @@ function formatDate(iso: string) {
   <div>
     <div class="page-header">
       <div>
-        <h1>Historial de Condiciones Ambientales</h1>
-        <p>Configura la frecuencia de registro y consulta la evolución de humedad y temperatura (RF5/RF6).</p>
-      </div>
-      <div class="btn-row">
-        <button type="button" class="btn btn-primary" @click="addSamplePoint">Registrar lectura de muestra</button>
+        <h1>Historial de Humedad</h1>
+        <p>Configura la frecuencia de registro y consulta la evolución real almacenada en Firestore (RF5/RF6).</p>
       </div>
     </div>
 
@@ -110,14 +94,21 @@ function formatDate(iso: string) {
 
     <section class="card" style="margin-bottom: 1rem">
       <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.6rem">
-        <h2 class="card-title" style="margin: 0">Tendencia reciente (últimas {{ orderedReadings.length }} lecturas)</h2>
+        <h2 class="card-title" style="margin: 0">Tendencia de humedad (últimas {{ orderedReadings.length }} lecturas)</h2>
         <div class="btn-row">
-          <span class="pill pill-info">Humedad (% HR · escala 40–100 %)</span>
-          <span class="pill pill-warning">Temperatura (°C · escala 10–35 °C)</span>
+          <span class="pill pill-info">Humedad (% · escala 0–100 %)</span>
+          <span class="pill pill-optimal">
+            Franja óptima ({{ settings.humidityMin }}–{{ settings.humidityMax }} %)
+          </span>
         </div>
       </div>
 
-      <div style="width: 100%; overflow-x: auto">
+      <p v-if="orderedReadings.length === 0" class="muted" style="margin: 0.5rem 0">
+        Aún no hay registros históricos del sensor físico. El siguiente registro se guardará automáticamente según la
+        frecuencia seleccionada.
+      </p>
+
+      <div v-else style="width: 100%; overflow-x: auto">
         <svg :viewBox="`0 0 ${chartWidth} ${chartHeight}`" style="width: 100%; min-width: 460px; height: auto">
           <rect
             :x="pad"
@@ -128,20 +119,19 @@ function formatDate(iso: string) {
             stroke="#d8e3da"
             rx="8"
           />
+          <rect
+            :x="pad"
+            :y="optimalBandY"
+            :width="chartWidth - pad * 2"
+            :height="optimalBandHeight"
+            fill="#dff2e8"
+            opacity="0.8"
+          />
           <polyline
             v-if="humidityPoints"
             :points="humidityPoints"
             fill="none"
             stroke="#0369a1"
-            stroke-width="3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <polyline
-            v-if="temperaturePoints"
-            :points="temperaturePoints"
-            fill="none"
-            stroke="#b45309"
             stroke-width="3"
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -152,26 +142,27 @@ function formatDate(iso: string) {
 
     <section class="card">
       <h2 class="card-title">Registros almacenados ({{ reversedReadings.length }})</h2>
-      <div class="table-wrap">
+      <p v-if="reversedReadings.length === 0" class="muted">
+        Sin registros históricos todavía.
+      </p>
+      <div v-else class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Fecha y hora</th>
-              <th>Humedad (% HR)</th>
-              <th>Temperatura (°C)</th>
+              <th>Humedad (%)</th>
+              <th>ADC crudo</th>
               <th>Estado</th>
-              <th>Origen</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in reversedReadings" :key="item.id">
               <td>{{ formatDate(item.recordedAt) }}</td>
               <td>{{ item.humidity.toFixed(1) }} %</td>
-              <td>{{ item.temperature.toFixed(1) }} °C</td>
+              <td>{{ item.rawAdc ?? '—' }}</td>
               <td>
                 <span class="pill" :class="`pill-${item.conditionStatus}`">{{ item.conditionStatus }}</span>
               </td>
-              <td>{{ item.source === 'hardware' ? 'Sensor físico' : 'Simulado' }}</td>
             </tr>
           </tbody>
         </table>

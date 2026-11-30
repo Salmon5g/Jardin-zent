@@ -10,7 +10,7 @@ service cloud.firestore {
       allow write: if isSignedIn()
         && request.resource.data.humidityMin >= 0
         && request.resource.data.humidityMax <= 100
-        && request.resource.data.tempMin < request.resource.data.tempMax
+        && request.resource.data.humidityMin < request.resource.data.humidityMax
         && request.resource.data.historyIntervalMinutes >= 1;
     }
 
@@ -30,9 +30,7 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.humidity >= 0
-        && request.resource.data.humidity <= 100
-        && request.resource.data.temperature >= -10
-        && request.resource.data.temperature <= 60;
+        && request.resource.data.humidity <= 100;
       allow update, delete: if false;
     }
 

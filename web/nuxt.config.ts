@@ -11,7 +11,7 @@ export default defineNuxtConfig({
         {
           name: 'description',
           content:
-            'Prototipo web responsive para monitoreo ambiental de orquídeas, calendario de riego e historial de humedad y temperatura.'
+            'Prototipo web responsive para monitoreo en tiempo real de humedad de orquídeas, calendario de riego e historial en Firestore.'
         }
       ]
     }

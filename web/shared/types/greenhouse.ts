@@ -1,20 +1,16 @@
-export type ConnectionType = 'wifi' | 'bluetooth' | 'simulated'
+export type ConnectionType = 'wifi' | 'bluetooth'
 export type SensorStatus = 'online' | 'stale' | 'offline' | 'error'
+export type SensorKind = 'soil-capacitive' | 'air-ambient'
 export type ConditionStatus = 'optimal' | 'warning' | 'critical'
-export type AlertType = 'watering' | 'humidity' | 'temperature' | 'disconnect'
+export type AlertType = 'watering' | 'humidity' | 'disconnect'
 export type AlertSeverity = 'info' | 'warning' | 'critical'
 
 export interface GreenhouseSettings {
   humidityTarget: number
   humidityMin: number
   humidityMax: number
-  tempMin: number
-  tempMax: number
-  tempNightTarget: number
-  tempDayTarget: number
   historyIntervalMinutes: number
   staleThresholdSeconds: number
-  simulationEnabled: boolean
   updatedAt: string
 }
 
@@ -32,7 +28,7 @@ export interface WateringSchedule {
 
 export interface SensorReadingSnapshot {
   humidity: number
-  temperature: number
+  rawAdc?: number | null
   recordedAt: string
 }
 
@@ -41,6 +37,7 @@ export interface SensorDevice {
   name: string
   hardwareModel: string
   boardModel: string
+  sensorKind?: SensorKind
   connectionType: ConnectionType
   status: SensorStatus
   lastReading: SensorReadingSnapshot | null
@@ -52,9 +49,10 @@ export interface EnvironmentalReading {
   id: string
   sensorId: string
   humidity: number
-  temperature: number
+  rawAdc?: number | null
+  sensorKind?: SensorKind
   conditionStatus: ConditionStatus
-  source: 'hardware' | 'simulated'
+  source: 'hardware'
   intervalMinutes: number
   recordedAt: string
 }
@@ -73,6 +71,9 @@ export interface GreenhouseAlert {
 export interface IngestReadingPayload {
   sensorId: string
   humidity: number
-  temperature: number
+  rawAdc?: number | null
+  sensorKind?: SensorKind
+  hardwareModel?: string
+  boardModel?: string
   uptimeSeconds?: number
 }

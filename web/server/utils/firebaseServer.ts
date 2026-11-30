@@ -1,11 +1,13 @@
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app'
+import { getAuth, signInAnonymously } from 'firebase/auth'
 import { getFirestore, type Firestore } from 'firebase/firestore'
 import type { H3Event } from 'h3'
 
 let serverApp: FirebaseApp | null = null
 let serverDb: Firestore | null = null
+let serverAuthPromise: Promise<void> | null = null
 
-export function getServerFirestore(event: H3Event): Firestore | null {
+export async function getServerFirestore(event: H3Event): Promise<Firestore | null> {
   const pub = useRuntimeConfig(event).public
   if (!pub.firebaseApiKey || !pub.firebaseProjectId) {
     return null
@@ -25,6 +27,21 @@ export function getServerFirestore(event: H3Event): Firestore | null {
         },
         'jardin-zent-server'
       )
+  }
+
+  if (!serverAuthPromise && serverApp) {
+    const auth = getAuth(serverApp)
+    serverAuthPromise = auth.currentUser
+      ? Promise.resolve()
+      : signInAnonymously(auth)
+          .then(() => undefined)
+          .catch(() => {
+            serverAuthPromise = null
+          })
+  }
+
+  if (serverAuthPromise) {
+    await serverAuthPromise
   }
 
   if (!serverDb && serverApp) {

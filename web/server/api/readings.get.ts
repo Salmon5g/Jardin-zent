@@ -5,25 +5,27 @@ import { getServerFirestore } from '../utils/firebaseServer'
 
 export default defineEventHandler(async (event) => {
   const local = getIngestedReadings()
-  const db = getServerFirestore(event)
+  const db = await getServerFirestore(event)
 
   if (!db) {
     return local
   }
 
   try {
-    const snap = await getDocs(query(collection(db, 'readings'), orderBy('recordedAt', 'desc'), limit(30)))
-    if (snap.empty) {
+    const snap = await getDocs(query(collection(db, 'readings'), orderBy('recordedAt', 'desc'), limit(40)))
+    const items: EnvironmentalReading[] = snap.docs
+      .map((d) => ({
+        ...(d.data() as Omit<EnvironmentalReading, 'id'>),
+        id: d.id
+      }))
+      .filter((item) => item.source === 'hardware')
+
+    if (items.length === 0) {
       return local
     }
 
-    const items: EnvironmentalReading[] = snap.docs.map((d) => ({
-      ...(d.data() as Omit<EnvironmentalReading, 'id'>),
-      id: d.id
-    }))
-
     return {
-      latest: items[0] ?? local.latest,
+      latest: local.latest ?? items[0] ?? null,
       items
     }
   } catch {

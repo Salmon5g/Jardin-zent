@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { WateringSchedule } from '#shared/types/greenhouse'
 
-const { schedules, addOrUpdateSchedule, toggleSchedule, deleteSchedule, pushAlert } = useGreenhouse()
+const { schedules, addOrUpdateSchedule, toggleSchedule, deleteSchedule } = useGreenhouse()
 
 const dayOptions = [
   { value: 1, label: 'Lun' },
@@ -81,16 +81,6 @@ async function requestBrowserNotifications() {
   notificationState.value = await Notification.requestPermission()
 }
 
-function testReminder() {
-  pushAlert({
-    type: 'watering',
-    severity: 'info',
-    sensorId: null,
-    scheduleId: null,
-    message: 'Recordatorio de prueba: Es momento de regar las orquídeas según tu calendario.'
-  })
-}
-
 function formatDays(days: number[]) {
   return dayOptions
     .filter((d) => days.includes(d.value))
@@ -110,12 +100,11 @@ function formatDays(days: number[]) {
         <button
           v-if="notificationState === 'default'"
           type="button"
-          class="btn"
+          class="btn btn-primary"
           @click="requestBrowserNotifications"
         >
           Activar notificaciones del navegador
         </button>
-        <button type="button" class="btn btn-primary" @click="testReminder">Probar recordatorio</button>
       </div>
     </div>
 
@@ -190,7 +179,9 @@ function formatDays(days: number[]) {
 
       <section class="card">
         <h2 class="card-title">Horarios configurados ({{ schedules.length }})</h2>
-        <p v-if="schedules.length === 0" class="muted">No hay horarios registrados todavía.</p>
+        <p v-if="schedules.length === 0" class="muted">
+          No hay horarios registrados todavía. Crea tu primer horario en el formulario.
+        </p>
 
         <div v-else class="grid" style="gap: 0.75rem; margin-top: 0.75rem">
           <article
