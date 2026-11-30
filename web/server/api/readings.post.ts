@@ -7,18 +7,12 @@ import type {
 } from '#shared/types/greenhouse'
 import { pushIngestedReading } from '../utils/readingsStore'
 import { getServerFirestore } from '../utils/firebaseServer'
-
-let cachedSettings: {
-  humidityMin: number
-  humidityMax: number
-  intervalMinutes: number
-  fetchedAt: number
-} | null = null
+import { getCachedServerSettings, setCachedServerSettings } from '../utils/settingsCache'
 
 let lastHistoryTimestampMs: number | null = null
 let lastHardwareAlertMs = 0
 
-const SETTINGS_CACHE_TTL_MS = 60 * 1000
+const SETTINGS_CACHE_TTL_MS = 30 * 1000
 const ALERT_COOLDOWN_MS = 2 * 60 * 1000
 
 export default defineEventHandler(async (event) => {
@@ -58,16 +52,17 @@ export default defineEventHandler(async (event) => {
   const nowMs = Date.now()
   const nowIso = new Date(nowMs).toISOString()
 
-  let humidityMin = cachedSettings?.humidityMin ?? 75
-  let humidityMax = cachedSettings?.humidityMax ?? 85
-  let intervalMinutes = cachedSettings?.intervalMinutes ?? 60
+  const cached = getCachedServerSettings()
+  let humidityMin = cached?.humidityMin ?? 75
+  let humidityMax = cached?.humidityMax ?? 85
+  let intervalMinutes = cached?.intervalMinutes ?? 60
 
   const db = await getServerFirestore(event)
   let firestoreSynced = false
   let historySaved = false
   let firestoreError: string | null = null
 
-  if (db && (!cachedSettings || nowMs - cachedSettings.fetchedAt > SETTINGS_CACHE_TTL_MS)) {
+  if (db && (!cached || nowMs - cached.fetchedAt > SETTINGS_CACHE_TTL_MS)) {
     try {
       const settingsSnap = await getDoc(doc(db, 'settings', 'greenhouse'))
       if (settingsSnap.exists()) {
@@ -78,12 +73,12 @@ export default defineEventHandler(async (event) => {
           intervalMinutes = s.historyIntervalMinutes
         }
       }
-      cachedSettings = {
+      setCachedServerSettings({
         humidityMin,
         humidityMax,
         intervalMinutes,
         fetchedAt: nowMs
-      }
+      })
     } catch {
       // Si falla lectura de settings, usamos caché o valores por defecto.
     }

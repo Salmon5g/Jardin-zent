@@ -1,10 +1,49 @@
 <script setup lang="ts">
 import type { ConnectionType } from '#shared/types/greenhouse'
 
-const { sensor, updateConnectionMode, verifySensorConnection } = useGreenhouse()
+const {
+  sensor,
+  settings,
+  updateConnectionMode,
+  verifySensorConnection,
+  updateSensorMetadata,
+  updateSettings
+} = useGreenhouse()
 
 const checking = ref(false)
 const verificationResult = ref<{ ok: boolean; detail: string } | null>(null)
+const nowMs = ref(Date.now())
+
+const sensorNameInput = ref(sensor.value.name)
+const staleThresholdInput = ref(settings.value.staleThresholdSeconds)
+const configSavedMsg = ref('')
+
+watch(
+  () => sensor.value.name,
+  (val) => {
+    sensorNameInput.value = val
+  }
+)
+
+watch(
+  () => settings.value.staleThresholdSeconds,
+  (val) => {
+    staleThresholdInput.value = val
+  }
+)
+
+onMounted(() => {
+  const tickId = window.setInterval(() => {
+    nowMs.value = Date.now()
+  }, 1000)
+  onUnmounted(() => window.clearInterval(tickId))
+})
+
+const lastHeartbeatText = computed(() => {
+  if (!sensor.value.lastSeenAt) return 'Sin latido registrado'
+  const secs = Math.max(0, Math.floor((nowMs.value - new Date(sensor.value.lastSeenAt).getTime()) / 1000))
+  return secs < 60 ? `hace ${secs} s` : `hace ${Math.floor(secs / 60)} min ${secs % 60} s`
+})
 
 const stepsByMode: Record<ConnectionType, string[]> = {
   wifi: [
@@ -33,6 +72,15 @@ async function handleVerify() {
   checking.value = true
   verificationResult.value = await verifySensorConnection()
   checking.value = false
+}
+
+function saveSensorConfig() {
+  if (sensorNameInput.value.trim()) {
+    updateSensorMetadata(sensorNameInput.value)
+  }
+  const threshold = Math.max(15, Math.min(3600, Number(staleThresholdInput.value) || 120))
+  updateSettings({ staleThresholdSeconds: threshold })
+  configSavedMsg.value = 'Configuración del sensor guardada en Firestore.'
 }
 </script>
 
@@ -80,7 +128,7 @@ async function handleVerify() {
 
       <section class="card">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem">
-          <h2 class="card-title" style="margin: 0">2. Estado del dispositivo</h2>
+          <h2 class="card-title" style="margin: 0">2. Diagnóstico del dispositivo</h2>
           <span
             class="pill"
             :class="
@@ -98,6 +146,7 @@ async function handleVerify() {
         <p class="muted" style="margin: 0.65rem 0 0.25rem"><strong>ID:</strong> {{ sensor.id }}</p>
         <p class="muted" style="margin: 0.25rem 0"><strong>Sensor:</strong> {{ sensor.hardwareModel }}</p>
         <p class="muted" style="margin: 0.25rem 0"><strong>Placa:</strong> {{ sensor.boardModel }}</p>
+        <p class="muted" style="margin: 0.25rem 0"><strong>Último latido:</strong> {{ lastHeartbeatText }}</p>
         <p class="muted" style="margin: 0.25rem 0"><strong>Endpoint de ingesta:</strong> <code>POST /api/readings</code></p>
 
         <div
@@ -110,6 +159,34 @@ async function handleVerify() {
         </div>
       </section>
     </div>
+
+    <section class="card" style="margin-bottom: 1rem">
+      <h2 class="card-title">3. Identificación y umbral de desconexión</h2>
+      <form @submit.prevent="saveSensorConfig">
+        <div class="field-row">
+          <div class="field">
+            <label for="sensor-name">Nombre / ubicación del sensor</label>
+            <input id="sensor-name" v-model="sensorNameInput" class="input" type="text" required>
+          </div>
+          <div class="field">
+            <label for="stale-threshold">Marcar como desactualizado tras (segundos)</label>
+            <input
+              id="stale-threshold"
+              v-model.number="staleThresholdInput"
+              class="input"
+              type="number"
+              min="15"
+              max="3600"
+              required
+            >
+          </div>
+        </div>
+        <p v-if="configSavedMsg" class="muted" style="margin: 0 0 0.65rem; color: var(--primary)">
+          {{ configSavedMsg }}
+        </p>
+        <button type="submit" class="btn btn-primary">Guardar configuración del sensor</button>
+      </form>
+    </section>
 
     <section
       v-if="sensor.status === 'error' || sensor.status === 'offline' || sensor.status === 'stale'"

@@ -1,39 +1,41 @@
 # Plan y Registro de Pruebas de Funcionamiento — Jardín Zent
 
-Documento base para diseñar, ejecutar y documentar las pruebas exigidas en el caso **Integración de Competencias II — Etapa III**.
+Documento de diseño, ejecución y evidencia de pruebas del prototipo **Jardín Zent** (**Integración de Competencias II — Etapa III**).
 
 ---
 
-## 1. Entorno de pruebas
+## 1. Entorno de pruebas utilizado
 
-- **Aplicación web:** Nuxt + Vue + TypeScript (`web/`), probada en escritorio y vista móvil (`375px`).
-- **Base de datos:** Firebase Firestore (o almacenamiento local / simulador durante fases previas a la integración final).
-- **Hardware / Firmware:** Completar al recibir el kit (`placa`, `sensor`, `versión Arduino IDE`).
+- **Aplicación web:** Nuxt 4.7.0 + Vue 3 + TypeScript (`web/`), ejecutada con `npm run dev:lan` (`0.0.0.0:3000`).
+- **Base de datos:** Firebase Firestore (proyecto `jardin-zent`, Authentication anónima habilitada y `firestore.rules` publicadas).
+- **Hardware / Firmware:** NodeMCU ESP8266 (`ESP8266MOD`, USB-C, puerto `COM7` CH340) + sensor capacitivo `HW-390 V2.0.0` conectado a `A0 / 3V3 / GND`, calibrado (`ADC_DRY = 785`, `ADC_WET = 308`), compilado en Arduino IDE 2.3.10.
 
 ---
 
 ## 2. Matriz de casos de prueba
 
-| ID | RF asociado | Escenario de prueba | Pasos principales | Resultado esperado | Estado | Evidencia (archivo/captura) |
+| ID | RF asociado | Escenario de prueba | Pasos principales | Resultado esperado | Estado | Observaciones / Evidencia |
 |---|---|---|---|---|---|---|
-| **CP-01** | RF1 | Crear y guardar horario de riego | Ir a `Calendario de Riego`, ingresar etiqueta, seleccionar días y hora, presionar **Guardar**. | El horario aparece en la lista y se guarda en almacenamiento/BD. | Pendiente | `evidencias/cp01.png` |
-| **CP-02** | RF1 | Editar, desactivar, eliminar y recargar | Editar un horario, desactivar otro, eliminar un tercero y recargar el navegador. | Los cambios persisten tras recargar; los desactivados no disparan avisos. | Pendiente | `evidencias/cp02.png` |
-| **CP-03** | RF2 | Disparo de notificación a la hora programada | Programar un horario para el minuto siguiente y permanecer en la aplicación web. | Aparece recordatorio visible (y notificación del navegador si está autorizada) a la hora exacta. | Pendiente | `evidencias/cp03.png` |
-| **CP-04** | RF2 | Horario desactivado no notifica | Desactivar un horario próximo a cumplirse y esperar la hora programada. | No se genera notificación ni alerta de riego. | Pendiente | `evidencias/cp04.png` |
-| **CP-05** | RF3 | Emparejamiento y verificación exitosa en `Conectar Sensores` | Abrir `Conectar Sensores`, seleccionar modo Wi-Fi/BT (o simulado), ejecutar verificación de conexión. | El sistema valida la conexión y marca estado `Conectado / En línea` con última hora de latido. | Pendiente | `evidencias/cp05.png` |
-| **CP-06** | RF3 | Fallo de conexión y guía de solución | Simular o provocar desconexión del sensor y ejecutar verificación. | El sistema informa el fallo y muestra instrucciones claras paso a paso para solucionarlo. | Pendiente | `evidencias/cp06.png` |
-| **CP-07** | RF4, RF7/RF8 | Visualización de `Datos en Tiempo Real` | Enviar una lectura válida (humedad ~80 %, temp 21 °C) y abrir `Datos en Tiempo Real`. | Se muestran humedad (`%`), temperatura (`°C`), hora exacta y estado **Óptimo**. | Pendiente | `evidencias/cp07.png` |
-| **CP-08** | RF4 (excepción) | Alerta por lectura fuera de rango | Enviar lectura con humedad < 75 % o > 85 %, o temperatura < 18 °C o > 24 °C. | El panel cambia a estado de alerta/crítico y genera notificación visible al usuario. | Pendiente | `evidencias/cp08.png` |
-| **CP-09** | RF5/RF6 | Cambio de frecuencia de registro histórico | En `Historial`, cambiar frecuencia (ej. 15 min / 30 min / 1 hora) y guardar. | El sistema guarda la nueva frecuencia y registra nuevas mediciones respetando el intervalo. | Pendiente | `evidencias/cp09.png` |
-| **CP-10** | RF5/RF6 | Consulta y gráfica del historial | Abrir `Historial` con registros almacenados y filtrar por rango o cantidad. | La gráfica y la tabla reflejan fielmente humedad, temperatura y fecha/hora guardadas. | Pendiente | `evidencias/cp10.png` |
-| **CP-11** | RF6/RF7, RNF4 | Validación de Firestore y seguridad | Inspeccionar colecciones en consola Firebase, reglas de seguridad y repositorio Git. | Existen colecciones acordadas, reglas activas y no hay credenciales ni `.env` subidos a Git. | Pendiente | `evidencias/cp11.png` |
-| **CP-12** | RNF1, RNF2 | Responsividad y detección de datos desactualizados | Probar en pantalla móvil (`375px`) y detener lecturas superando `staleThresholdSeconds`. | Interfaz legible sin desbordes y aviso visible de sensor desconectado o datos desactualizados. | Pendiente | `evidencias/cp12.png` |
+| **CP-01** | RF1 | Crear y guardar horario de riego | Ir a `Calendario de Riego`, ingresar etiqueta, seleccionar días y hora, presionar **Guardar horario**. | El horario se guarda en Firestore (`wateringSchedules`) y actualiza el indicador de **Próximo riego programado**. | Por capturar | Agregar captura `evidencias/cp01.png` |
+| **CP-02** | RF1 | Editar, desactivar, eliminar y recargar | Editar un horario, pausarlo, eliminar otro y recargar `F5`. | Los cambios persisten desde Firestore tras recargar el navegador. | Por capturar | Agregar captura `evidencias/cp02.png` |
+| **CP-03** | RF2 | Notificación a la hora programada | Programar un horario activo 1–2 minutos adelante y permanecer en la web. | Aparece banner de recordatorio, entrada en **Centro de alertas** y notificación del navegador. | Por capturar | Agregar captura `evidencias/cp03.png` |
+| **CP-04** | RF2 | Horario pausado no notifica | Desactivar un horario próximo y esperar a que pase su hora. | No se genera alerta ni notificación. | Por capturar | Agregar captura `evidencias/cp04.png` |
+| **CP-05** | RF3 | Conexión Wi-Fi del NodeMCU + verificación en `Conectar Sensores` | Energizar NodeMCU + HW-390 conectado a Wi-Fi 2.4 GHz; abrir `Conectar Sensores` y presionar **Verificar conexión**. | Monitor Serie muestra `HTTP 200` (`firestoreSynced: true`); la web marca estado **`ONLINE`** con último latido en segundos. | **Aprobado** | Verificado con `COM7` → `POST /api/readings` (`165 ms`, `codigo 200`). Guardar captura `evidencias/cp05.png` |
+| **CP-06** | RF3 (excepción) | Desconexión del sensor y guía de solución | Desconectar alimentación USB-C del NodeMCU, esperar `staleThresholdSeconds` y presionar **Verificar conexión**. | El estado cambia a **`STALE`** / **`OFFLINE`** y aparece el bloque rojo **Instrucciones de solución de problemas**. | Por capturar | Agregar captura `evidencias/cp06.png` |
+| **CP-07** | RF4, RF7/RF8 | Lectura real calibrada en `Datos en Tiempo Real` (0 %, 35 %, 80 % y 100 %) | Probar sensor seco al aire, en humedad intermedia (~35 %), en zona óptima (~80 %) y sumergido hasta la línea blanca (100 %). | Seco: `0 %`, intermedio: `35 %`, óptimo: `80 %` (estado óptimo), agua: `100 %`. Medidor visual y contador en vivo actualizan sin recargar. | **Aprobado** | Verificado en vivo al 0 %, 35 %, 80 % y 100 % con NodeMCU + HW-390. Guardar captura `evidencias/cp07.png` |
+| **CP-08** | RF4 (excepción) | Alerta fuera de rango + rangos editables | Probar lecturas fuera de `75 %–85 %` (0 %, 35 % y 100 %) y volver a rango óptimo (80 %). | Panel cambia a *Precaución/Crítico*, se guarda documento en `alerts` y dispara notificación; al volver a 80 % muestra *Condición óptima*. | **Aprobado** | Verificado en vivo con alertas y notificaciones funcionando correctamente. Guardar captura `evidencias/cp08.png` |
+| **CP-09** | RF5/RF6 | Cambio de frecuencia de registro histórico | En `Historial`, seleccionar frecuencia, presionar **Guardar frecuencia** y esperar el intervalo con el NodeMCU activo. | El servidor invalida caché de inmediato (`/api/settings/refresh`) y el siguiente POST devuelve `historySaved: true`. | **Aprobado** | Verificado guardado automático en Firestore con refresco inmediato. Guardar captura `evidencias/cp09.png` |
+| **CP-10** | RF5/RF6 | Gráfica interactiva, estadísticas y exportación CSV | Con registros reales en `Historial`, filtrar período, pasar mouse por puntos y presionar **Exportar CSV**. | Gráfica con ejes y franja óptima, estadísticas (prom/mín/máx/% óptimo) y descarga de `.csv` legible en Excel. | **Aprobado** | Gráfica interactiva y registros validados en vivo. Guardar captura `evidencias/cp10.png` |
+| **CP-11** | RF6/RF7, RNF4 | Validación de Firestore, reglas y secretos fuera de Git | Revisar colecciones en Firebase Console, `firestore.rules` y `git check-ignore` en `web/.env` y `secrets.h`. | Reglas activas con `request.auth != null`; `web/.env` y `secrets.h` ignorados por Git; `npm run build` sin errores. | **Aprobado** | Verificado en Firebase Console y `git check-ignore` (commits `5e37d62` y `de349c2`). |
+| **CP-12** | RNF1, RNF2 | Vista responsive móvil y contador en vivo | Abrir `http://localhost:3000` en vista móvil (`375px` en DevTools) y observar actualización cada 5 s. | Interfaz sin desbordes horizontales y contador *"hace X s"* reiniciándose con cada lectura del NodeMCU. | Por capturar | Agregar captura `evidencias/cp12.png` |
 
 ---
 
-## 3. Registro de observaciones por avance
+## 3. Checklist rápido de capturas para armar el ZIP final
 
-- **Avance 1 (Semana 12):** Documentación de viabilidad, matriz de requisitos, modelo de datos y bosquejo de pantallas.
-- **Avance 2 (Semana 13):** Ejecución de `CP-01` a `CP-04`.
-- **Avance 3 (Semana 14):** Ejecución de `CP-05` a `CP-08` y `CP-12` (junto a capturas de monitor serial Arduino IDE).
-- **Avance 4 (Semana 15):** Ejecución de `CP-09` a `CP-11` y consolidado final de pruebas.
+1. Captura de **Monitor Serie (Arduino IDE 2)** mostrando `[LECTURA] ADC crudo` + `[HTTP] codigo 200`.
+2. Captura de **`Datos en Tiempo Real`** (escritorio y móvil) con el sensor seco y húmedo.
+3. Captura de **`Calendario de Riego`** con un horario creado y su recordatorio disparado.
+4. Captura de **`Conectar Sensores`** en estado `ONLINE` y en estado `STALE` (mostrando guía de solución).
+5. Captura de **`Historial`** con gráfica, estadísticas y archivo CSV exportado.
+6. Captura de **Firebase Console** (colecciones y pestaña **Reglas** publicadas).

@@ -21,6 +21,9 @@ const enabled = ref(true)
 const notes = ref('')
 const feedback = ref('')
 const notificationState = ref<string>('default')
+const nowMs = ref(Date.now())
+
+const nextWatering = computed(() => getNextWateringSchedule(schedules.value, new Date(nowMs.value)))
 
 onMounted(() => {
   if ('Notification' in window) {
@@ -28,6 +31,11 @@ onMounted(() => {
   } else {
     notificationState.value = 'unsupported'
   }
+
+  const timerId = window.setInterval(() => {
+    nowMs.value = Date.now()
+  }, 30000)
+  onUnmounted(() => window.clearInterval(timerId))
 })
 
 function toggleDay(day: number) {
@@ -105,8 +113,27 @@ function formatDays(days: number[]) {
         >
           Activar notificaciones del navegador
         </button>
+        <span v-else-if="notificationState === 'granted'" class="pill pill-optimal">
+          Notificaciones activas
+        </span>
       </div>
     </div>
+
+    <section class="card" style="margin-bottom: 1rem">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem">
+        <div>
+          <h2 class="card-title" style="margin-bottom: 0.2rem">Próximo riego programado</h2>
+          <p v-if="nextWatering" style="margin: 0">
+            <strong>{{ nextWatering.schedule.label }}</strong> · {{ nextWatering.dayLabel }} a las
+            <strong>{{ nextWatering.schedule.time }}</strong>
+          </p>
+          <p v-else class="muted" style="margin: 0">
+            No hay horarios activos. Crea o activa un horario abajo para recibir recordatorios.
+          </p>
+        </div>
+        <span v-if="nextWatering" class="pill pill-info">{{ nextWatering.countdown }}</span>
+      </div>
+    </section>
 
     <div class="grid grid-2">
       <section class="card">

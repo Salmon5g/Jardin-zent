@@ -1,20 +1,20 @@
 # Modelo de Datos y Contrato de Integración (Firebase Firestore)
 
-Este documento define la estructura de base de datos del prototipo **Jardín Zent** para dar soporte a los requerimientos `RF1–RF7` (fichas `RF1–RF4`, `RF6–RF8`) y desacoplar el desarrollo web del hardware físico.
+Este documento describe el modelo de datos implementado en **Firebase Firestore** (proyecto `jardin-zent`) para el prototipo web **Jardín Zent**, conectado en tiempo real con **NodeMCU ESP8266** y el sensor capacitivo de humedad **HW-390 V2.0.0**.
 
-> El archivo editable para **diagrams.net** se encuentra en [`docs/diagramas/modelo-datos.drawio`](./diagramas/modelo-datos.drawio). Ábrelo en [app.diagrams.net](https://app.diagrams.net/) y expórtalo como PNG o JPEG para incluirlo en el ZIP del **Avance 1**.
+> El diagrama editable para **diagrams.net** se encuentra en [`docs/diagramas/modelo-datos.drawio`](./diagramas/modelo-datos.drawio). Ábrelo en [app.diagrams.net](https://app.diagrams.net/) y expórtalo como PNG o JPEG para los entregables del curso.
 
 ---
 
 ## 1. Principio de diseño
 
-Para mantener la aplicación rápida y dentro de la capa gratuita de Firebase (plan Spark), se separan **cuatro responsabilidades**:
+Para mantener una visualización fluida en tiempo real y operar cómodamente dentro de la capa gratuita de Firebase (**plan Spark**), el modelo separa cinco estructuras:
 
-1. **`settings/greenhouse` (documento único):** parámetros globales editables desde la web (rangos óptimos de humedad/temperatura, frecuencia de guardado del historial en minutos y umbral de desconexión).
-2. **`wateringSchedules` (colección):** programación del calendario de riego (`RF1`, `RF2`).
-3. **`sensors` (colección):** inventario de dispositivos, método de conexión (`wifi` / `bluetooth` / `simulated`), estado de salud y **última lectura embebida (`lastReading`)** para actualizar `Datos en Tiempo Real` sin crear miles de documentos por hora (`RF3`, `RF4`, `RF7/RF8`).
-4. **`readings` (colección):** serie histórica de mediciones de humedad relativa y temperatura guardadas **solo según la frecuencia elegida por el usuario** (`RF5/RF6`, `RF6/RF7`).
-5. **`alerts` (colección):** bitácora de recordatorios de riego y advertencias de fuera de rango o desconexión (`RF2`, excepción `RF4`).
+1. **`settings/greenhouse` (documento único):** parámetros configurables en caliente desde la web (meta y rango óptimo de humedad, frecuencia de registro histórico en minutos y umbral de desconexión).
+2. **`wateringSchedules` (colección):** calendario de riego (`RF1`, `RF2`).
+3. **`sensors` (colección):** inventario del dispositivo conectado, estado (`online` / `stale` / `offline` / `error`) y **última lectura embebida (`lastReading`)** con humedad (%) y valor `rawAdc` para la vista `Datos en Tiempo Real` (`RF3`, `RF4`, `RF7/RF8`).
+4. **`readings` (colección):** serie histórica de mediciones de humedad del sensor físico guardadas **según la frecuencia elegida por el usuario** (`RF5/RF6`, `RF6/RF7`).
+5. **`alerts` (colección):** bitácora de recordatorios de riego y alertas por humedad fuera de rango o desconexión (`RF2`, excepción `RF4`).
 
 ---
 
@@ -27,14 +27,9 @@ erDiagram
         number humidityTarget "80"
         number humidityMin "75"
         number humidityMax "85"
-        number tempMin "18"
-        number tempMax "24"
-        number tempNightTarget "18"
-        number tempDayTarget "24"
         number historyIntervalMinutes "60"
         number staleThresholdSeconds "120"
-        boolean simulationEnabled "true"
-        timestamp updatedAt
+        string updatedAt "ISO-8601"
     }
 
     WATERING_SCHEDULES {
@@ -44,45 +39,47 @@ erDiagram
         string time "HH:mm"
         boolean enabled
         string notes
-        timestamp lastTriggeredAt
-        timestamp createdAt
-        timestamp updatedAt
+        string lastTriggeredAt "ISO-8601 | null"
+        string createdAt
+        string updatedAt
     }
 
     SENSORS {
-        string sensorId PK
+        string sensorId PK "sensor-principal"
         string name
-        string hardwareModel "DHT22 | SHT31 | BME280"
-        string boardModel "ESP32 | Arduino"
-        string connectionType "wifi | bluetooth | simulated"
+        string hardwareModel "HW-390 Capacitive v2.0.0"
+        string boardModel "NodeMCU ESP8266"
+        string sensorKind "soil-capacitive"
+        string connectionType "wifi | bluetooth"
         string status "online | stale | offline | error"
-        number lastHumidity
-        number lastTemperature
-        timestamp lastReadingAt
-        timestamp lastSeenAt
-        string lastError
+        number lastHumidity "%"
+        number lastRawAdc "0..1023"
+        string lastReadingAt "ISO-8601"
+        string lastSeenAt "ISO-8601"
+        string lastError "string | null"
     }
 
     READINGS {
         string readingId PK
         string sensorId FK
-        number humidity "% HR"
-        number temperature "C"
+        number humidity "%"
+        number rawAdc "0..1023"
+        string sensorKind "soil-capacitive"
         string conditionStatus "optimal | warning | critical"
-        string source "hardware | simulated"
+        string source "hardware"
         number intervalMinutes
-        timestamp recordedAt
+        string recordedAt "ISO-8601"
     }
 
     ALERTS {
         string alertId PK
-        string type "watering | humidity | temperature | disconnect"
+        string type "watering | humidity | disconnect"
         string severity "info | warning | critical"
         string sensorId FK "nullable"
         string scheduleId FK "nullable"
         string message
         boolean acknowledged
-        timestamp createdAt
+        string createdAt "ISO-8601"
     }
 
     SENSORS ||--o{ READINGS : "genera segun frecuencia"
@@ -100,46 +97,42 @@ erDiagram
   "humidityTarget": 80,
   "humidityMin": 75,
   "humidityMax": 85,
-  "tempMin": 18,
-  "tempMax": 24,
-  "tempNightTarget": 18,
-  "tempDayTarget": 24,
   "historyIntervalMinutes": 60,
   "staleThresholdSeconds": 120,
-  "simulationEnabled": true,
-  "updatedAt": "2026-11-29T23:45:00Z"
+  "updatedAt": "2026-11-30T19:23:53.914Z"
 }
 ```
 
 ### 3.2 `wateringSchedules/{scheduleId}`
 ```json
 {
-  "label": "Riego matutino Phalaenopsis",
+  "label": "Riego matutino orquídeas",
   "daysOfWeek": [1, 3, 5],
   "time": "08:30",
   "enabled": true,
-  "notes": "Riego ligero sin encharcar raíces",
+  "notes": "Aplicar riego sin encharcar el sustrato",
   "lastTriggeredAt": null,
-  "createdAt": "2026-11-29T23:45:00Z",
-  "updatedAt": "2026-11-29T23:45:00Z"
+  "createdAt": "2026-11-30T19:23:53.914Z",
+  "updatedAt": "2026-11-30T19:23:53.914Z"
 }
 ```
-> Convención de `daysOfWeek`: `0` = Domingo, `1` = Lunes, `2` = Martes, `3` = Miércoles, `4` = Jueves, `5` = Viernes, `6` = Sábado.
 
-### 3.3 `sensors/{sensorId}`
+### 3.3 `sensors/sensor-principal`
 ```json
 {
+  "id": "sensor-principal",
   "name": "Invernadero Principal — Zona A",
-  "hardwareModel": "DHT22",
-  "boardModel": "ESP32",
+  "hardwareModel": "HW-390 Capacitive v2.0.0",
+  "boardModel": "NodeMCU ESP8266",
+  "sensorKind": "soil-capacitive",
   "connectionType": "wifi",
   "status": "online",
   "lastReading": {
-    "humidity": 79.4,
-    "temperature": 21.8,
-    "recordedAt": "2026-11-29T23:45:00Z"
+    "humidity": 80.2,
+    "rawAdc": 402,
+    "recordedAt": "2026-11-30T19:23:53.914Z"
   },
-  "lastSeenAt": "2026-11-29T23:45:00Z",
+  "lastSeenAt": "2026-11-30T19:23:53.914Z",
   "lastError": null
 }
 ```
@@ -148,12 +141,13 @@ erDiagram
 ```json
 {
   "sensorId": "sensor-principal",
-  "humidity": 79.4,
-  "temperature": 21.8,
+  "humidity": 80.2,
+  "rawAdc": 402,
+  "sensorKind": "soil-capacitive",
   "conditionStatus": "optimal",
   "source": "hardware",
   "intervalMinutes": 60,
-  "recordedAt": "2026-11-29T23:45:00Z"
+  "recordedAt": "2026-11-30T19:23:53.914Z"
 }
 ```
 
@@ -164,88 +158,40 @@ erDiagram
   "severity": "warning",
   "sensorId": "sensor-principal",
   "scheduleId": null,
-  "message": "Humedad relativa baja (68.2 %). El objetivo es ~80 % (75 %–85 %).",
+  "message": "Humedad del sensor físico fuera de rango: 62.5 % (objetivo 75 % – 85 %).",
   "acknowledged": false,
-  "createdAt": "2026-11-29T23:45:00Z"
+  "createdAt": "2026-11-30T19:23:53.914Z"
 }
 ```
 
 ---
 
-## 4. Contrato de ingesta entre Firmware y Web/Backend
+## 4. Contrato de ingesta entre NodeMCU ESP8266 y Servidor Nuxt
 
-Para no exponer credenciales de Firebase Admin en el firmware ni abrir reglas de escritura pública en Firestore, el microcontrolador envía un payload JSON simple (por HTTP POST vía Wi-Fi o mediante un puente Serial/Bluetooth en el equipo):
+El NodeMCU envía cada 5 segundos un JSON liviano por Wi-Fi a **`POST /api/readings`** con encabezado `X-Device-Token`:
 
 ```json
 {
   "sensorId": "sensor-principal",
-  "humidity": 79.4,
-  "temperature": 21.8,
-  "uptimeSeconds": 1840
+  "humidity": 80.2,
+  "rawAdc": 402,
+  "sensorKind": "soil-capacitive",
+  "hardwareModel": "HW-390 Capacitive v2.0.0",
+  "boardModel": "NodeMCU ESP8266",
+  "uptimeSeconds": 125
 }
 ```
 
-**Flujo en el servidor (`POST /api/readings`):**
-1. Valida un encabezado de dispositivo (`X-Device-Token` configurado en variables de entorno, nunca en Git).
-2. Valida rangos físicos plausibles (`humidity` entre `0` y `100`, `temperature` entre `-10` y `60`).
-3. Actualiza `sensors/{sensorId}.lastReading` y `lastSeenAt` para `Datos en Tiempo Real`.
-4. Comprueba cuándo se guardó el último registro histórico; si ya transcurrió `historyIntervalMinutes`, inserta un nuevo documento en `readings`.
-5. Si la humedad o temperatura salen del rango definido en `settings/greenhouse`, registra una alerta en `alerts`.
+**Flujo implementado en el servidor (`web/server/api/readings.post.ts`):**
+1. Valida `X-Device-Token` contra `NUXT_DEVICE_INGEST_TOKEN` (en `web/.env`, excluido de Git).
+2. Valida rango físico (`humidity` entre `0` y `100`).
+3. Usa sesión anónima de Firebase Auth (`web/server/utils/firebaseServer.ts`) para cumplir las reglas de seguridad de Firestore.
+4. Actualiza `sensors/{sensorId}.lastReading` y `lastSeenAt` en paralelo (tiempo promedio de respuesta medido: **~165 ms**).
+5. Inserta en `readings/` únicamente cuando ha transcurrido `historyIntervalMinutes` (refrescado al instante vía `POST /api/settings/refresh` cuando el usuario cambia la configuración en la web).
+6. Registra alertas en `alerts/` cuando la humedad sale de `[humidityMin, humidityMax]` con *cooldown* de 2 minutos para evitar duplicados.
 
 ---
 
-## 5. Índices y reglas de seguridad iniciales en Firestore
+## 5. Reglas de seguridad activas (`firestore.rules`)
 
-### Índice compuesto recomendado
-- Colección `readings`: `sensorId` (`ASC`) + `recordedAt` (`DESC`) para filtrar historial por sensor y fecha rápidamente.
-
-### Borrador de `firestore.rules`
-> En desarrollo académico con autenticación anónima o por correo de Firebase Auth, limitar las escrituras a usuarios autenticados y validar tipos de campos. Nunca usar `allow read, write: if true;` en la versión entregada.
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    match /settings/{docId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn()
-        && request.resource.data.humidityMin >= 0
-        && request.resource.data.humidityMax <= 100
-        && request.resource.data.tempMin < request.resource.data.tempMax
-        && request.resource.data.historyIntervalMinutes >= 1;
-    }
-
-    match /wateringSchedules/{scheduleId} {
-      allow read, delete: if isSignedIn();
-      allow create, update: if isSignedIn()
-        && request.resource.data.label is string
-        && request.resource.data.time is string
-        && request.resource.data.enabled is bool;
-    }
-
-    match /sensors/{sensorId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
-    }
-
-    match /readings/{readingId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn()
-        && request.resource.data.humidity >= 0
-        && request.resource.data.humidity <= 100
-        && request.resource.data.temperature >= -10
-        && request.resource.data.temperature <= 60;
-      allow update, delete: if false;
-    }
-
-    match /alerts/{alertId} {
-      allow read, create, update: if isSignedIn();
-      allow delete: if false;
-    }
-  }
-}
-```
+Ver archivo raíz [`firestore.rules`](../firestore.rules): requiere autenticación (`request.auth != null`), valida tipos/rangos en `settings`, `wateringSchedules` y `readings`, e impide modificar o borrar registros históricos (`allow update, delete: if false;`).

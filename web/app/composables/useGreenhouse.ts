@@ -25,12 +25,76 @@ const STORAGE_KEY = 'jardin-zent-state-v2'
 
 export type FirestoreSyncStatus = 'local' | 'connecting' | 'connected' | 'error'
 
+export interface NextWateringInfo {
+  schedule: WateringSchedule
+  nextDate: Date
+  dayLabel: string
+  countdown: string
+}
+
 interface PersistedState {
   settings: GreenhouseSettings
   schedules: WateringSchedule[]
   sensor: SensorDevice
   readings: EnvironmentalReading[]
   alerts: GreenhouseAlert[]
+}
+
+const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+
+export function getNextWateringSchedule(schedules: WateringSchedule[], now = new Date()): NextWateringInfo | null {
+  let best: { schedule: WateringSchedule; nextDate: Date } | null = null
+
+  for (const schedule of schedules) {
+    if (!schedule.enabled || schedule.daysOfWeek.length === 0) continue
+    const [hhRaw, mmRaw] = schedule.time.split(':')
+    const hours = Number(hhRaw)
+    const minutes = Number(mmRaw)
+    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) continue
+
+    for (let offset = 0; offset <= 7; offset++) {
+      const candidate = new Date(now)
+      candidate.setDate(now.getDate() + offset)
+      candidate.setHours(hours, minutes, 0, 0)
+
+      if (!schedule.daysOfWeek.includes(candidate.getDay())) continue
+      if (candidate.getTime() <= now.getTime()) continue
+
+      if (!best || candidate.getTime() < best.nextDate.getTime()) {
+        best = { schedule, nextDate: candidate }
+      }
+      break
+    }
+  }
+
+  if (!best) return null
+
+  const diffMinutes = Math.max(0, Math.round((best.nextDate.getTime() - now.getTime()) / 60000))
+  const days = Math.floor(diffMinutes / (60 * 24))
+  const hours = Math.floor((diffMinutes % (60 * 24)) / 60)
+  const mins = diffMinutes % 60
+
+  let countdown = 'en menos de 1 min'
+  if (days > 0) {
+    countdown = `en ${days} d ${hours} h`
+  } else if (hours > 0) {
+    countdown = `en ${hours} h ${mins} min`
+  } else if (mins > 0) {
+    countdown = `en ${mins} min`
+  }
+
+  const isToday = best.nextDate.toDateString() === now.toDateString()
+  const tomorrow = new Date(now)
+  tomorrow.setDate(now.getDate() + 1)
+  const isTomorrow = best.nextDate.toDateString() === tomorrow.toDateString()
+  const dayLabel = isToday ? 'Hoy' : isTomorrow ? 'Mañana' : DAY_NAMES[best.nextDate.getDay()] || ''
+
+  return {
+    schedule: best.schedule,
+    nextDate: best.nextDate,
+    dayLabel,
+    countdown
+  }
 }
 
 function defaultState(): PersistedState {
@@ -88,7 +152,7 @@ export function evaluateHumidityCondition(
 
   const advice =
     humidity < settings.humidityMin
-      ? 'Recomendación: aplicar riego ligero o nebulización para acercar la humedad al objetivo (~80 %).'
+      ? 'Recomendación: aplicar riego ligero o nebulización para acercar la humedad al objetivo.'
       : 'Recomendación: mejorar ventilación y drenaje para evitar exceso de humedad y aparición de hongos.'
 
   return {
@@ -99,6 +163,14 @@ export function evaluateHumidityCondition(
 }
 
 let firestoreListenersAttached = false
+let alertsSnapshotInitialized = false
+const seenAlertIds = new Set<string>()
+
+function sendBrowserNotification(message: string) {
+  if (import.meta.client && 'Notification' in window && Notification.permission === 'granted') {
+    new Notification('Jardín Zent', { body: message })
+  }
+}
 
 export function useGreenhouse() {
   const initial = defaultState()
@@ -139,6 +211,22 @@ export function useGreenhouse() {
     } catch (err) {
       dbStatus.value = 'error'
       dbError.value = err instanceof Error ? err.message : 'Error escribiendo en Firestore.'
+    }
+  }
+
+  async function refreshServerSettingsCache() {
+    if (!import.meta.client) return
+    try {
+      await $fetch('/api/settings/refresh', {
+        method: 'POST',
+        body: {
+          humidityMin: settings.value.humidityMin,
+          humidityMax: settings.value.humidityMax,
+          historyIntervalMinutes: settings.value.historyIntervalMinutes
+        }
+      })
+    } catch {
+      // No bloquea la UI si el servidor se está reiniciando.
     }
   }
 
@@ -226,7 +314,7 @@ export function useGreenhouse() {
     )
 
     onSnapshot(
-      query(collection(db, 'readings'), orderBy('recordedAt', 'desc'), limit(60)),
+      query(collection(db, 'readings'), orderBy('recordedAt', 'desc'), limit(120)),
       (snap) => {
         dbStatus.value = 'connected'
         const hardwareOnly: EnvironmentalReading[] = snap.docs
@@ -240,12 +328,28 @@ export function useGreenhouse() {
     )
 
     onSnapshot(
-      query(collection(db, 'alerts'), orderBy('createdAt', 'desc'), limit(30)),
+      query(collection(db, 'alerts'), orderBy('createdAt', 'desc'), limit(40)),
       (snap) => {
         dbStatus.value = 'connected'
-        alerts.value = snap.docs
+        const list = snap.docs
           .map((d) => ({ ...(d.data() as Omit<GreenhouseAlert, 'id'>), id: d.id }))
           .filter((a) => (a.type as string) !== 'temperature')
+
+        if (!alertsSnapshotInitialized) {
+          list.forEach((a) => seenAlertIds.add(a.id))
+          alertsSnapshotInitialized = true
+        } else {
+          for (const item of list) {
+            if (!seenAlertIds.has(item.id)) {
+              seenAlertIds.add(item.id)
+              if (!item.acknowledged) {
+                sendBrowserNotification(item.message)
+              }
+            }
+          }
+        }
+
+        alerts.value = list
         persistLocal()
       },
       onFirestoreError
@@ -256,7 +360,6 @@ export function useGreenhouse() {
     if (!import.meta.client || hydrated.value) return
     hydrated.value = true
 
-    // Elimina caché de la versión anterior que contenía lecturas simuladas.
     localStorage.removeItem(LEGACY_STORAGE_KEY)
 
     try {
@@ -285,6 +388,7 @@ export function useGreenhouse() {
       acknowledged: false,
       createdAt: new Date().toISOString()
     }
+    seenAlertIds.add(newAlert.id)
     alerts.value = [newAlert, ...alerts.value].slice(0, 40)
     persistLocal()
 
@@ -294,9 +398,7 @@ export function useGreenhouse() {
       void syncWrite(() => setDoc(doc(db, 'alerts', id), rest))
     }
 
-    if (import.meta.client && 'Notification' in window && Notification.permission === 'granted') {
-      new Notification('Jardín Zent', { body: alert.message })
-    }
+    sendBrowserNotification(alert.message)
   }
 
   function acknowledgeAlert(id: string) {
@@ -306,6 +408,52 @@ export function useGreenhouse() {
     const { db } = getFirebaseClient()
     if (db) {
       void syncWrite(() => updateDoc(doc(db, 'alerts', id), { acknowledged: true }))
+    }
+  }
+
+  function acknowledgeAllAlerts() {
+    const unreadIds = alerts.value.filter((a) => !a.acknowledged).map((a) => a.id)
+    if (unreadIds.length === 0) return
+
+    alerts.value = alerts.value.map((a) => ({ ...a, acknowledged: true }))
+    persistLocal()
+
+    const { db } = getFirebaseClient()
+    if (db) {
+      void syncWrite(async () => {
+        await Promise.all(unreadIds.map((id) => updateDoc(doc(db, 'alerts', id), { acknowledged: true })))
+      })
+    }
+  }
+
+  function updateSettings(partial: Partial<Omit<GreenhouseSettings, 'updatedAt'>>) {
+    const next: GreenhouseSettings = {
+      ...settings.value,
+      ...partial,
+      updatedAt: new Date().toISOString()
+    }
+    settings.value = next
+    persistLocal()
+
+    const { db } = getFirebaseClient()
+    if (db) {
+      void syncWrite(() => setDoc(doc(db, 'settings', 'greenhouse'), next, { merge: true }))
+    }
+    void refreshServerSettingsCache()
+  }
+
+  function updateSensorMetadata(name: string) {
+    const trimmed = name.trim()
+    if (!trimmed) return
+    sensor.value = {
+      ...sensor.value,
+      name: trimmed
+    }
+    persistLocal()
+
+    const { db } = getFirebaseClient()
+    if (db) {
+      void syncWrite(() => setDoc(doc(db, 'sensors', sensor.value.id), { name: trimmed }, { merge: true }))
     }
   }
 
@@ -491,17 +639,7 @@ export function useGreenhouse() {
   }
 
   function updateHistoryFrequency(minutes: number) {
-    settings.value = {
-      ...settings.value,
-      historyIntervalMinutes: minutes,
-      updatedAt: new Date().toISOString()
-    }
-    persistLocal()
-
-    const { db } = getFirebaseClient()
-    if (db) {
-      void syncWrite(() => setDoc(doc(db, 'settings', 'greenhouse'), settings.value, { merge: true }))
-    }
+    updateSettings({ historyIntervalMinutes: minutes })
   }
 
   function checkStaleSensor() {
@@ -539,6 +677,9 @@ export function useGreenhouse() {
     hydrate,
     pushAlert,
     acknowledgeAlert,
+    acknowledgeAllAlerts,
+    updateSettings,
+    updateSensorMetadata,
     addOrUpdateSchedule,
     toggleSchedule,
     deleteSchedule,
