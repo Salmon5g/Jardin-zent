@@ -3,7 +3,6 @@ const {
   alerts,
   dbStatus,
   dbError,
-  dbProjectId,
   acknowledgeAlert,
   acknowledgeAllAlerts,
   hydrate,
@@ -14,17 +13,17 @@ const {
 const unreadAlerts = computed(() => alerts.value.filter((a) => !a.acknowledged))
 const visibleAlerts = computed(() => unreadAlerts.value.slice(0, 3))
 
-const dbBadge = computed(() => {
+const syncBadge = computed(() => {
   if (dbStatus.value === 'connected') {
-    return { label: `Firestore: ${dbProjectId.value || 'conectado'}`, cls: 'pill-optimal' }
+    return { label: 'Sincronizado', cls: 'pill-optimal', pulsing: true }
   }
   if (dbStatus.value === 'connecting') {
-    return { label: 'Firestore: conectando...', cls: 'pill-info' }
+    return { label: 'Conectando...', cls: 'pill-info', pulsing: true }
   }
   if (dbStatus.value === 'error') {
-    return { label: 'Firestore: revisar permisos', cls: 'pill-warning' }
+    return { label: 'Sin sincronizar', cls: 'pill-warning', pulsing: false }
   }
-  return { label: 'Modo local', cls: 'pill-info' }
+  return { label: 'Vista local', cls: 'pill-info', pulsing: false }
 })
 
 onMounted(() => {
@@ -46,10 +45,12 @@ onMounted(() => {
     <header class="topbar">
       <div class="topbar-inner">
         <NuxtLink to="/" class="brand">
-          <div class="brand-badge">JZ</div>
+          <div class="brand-badge">
+            <OrchidLogo :size="28" />
+          </div>
           <div>
             <p class="brand-title">Jardín Zent</p>
-            <p class="brand-sub">Monitoreo de orquídeas</p>
+            <p class="brand-sub">Cuidado inteligente de orquídeas</p>
           </div>
         </NuxtLink>
 
@@ -64,20 +65,15 @@ onMounted(() => {
           <span v-if="unreadAlerts.length > 0" class="pill pill-warning">
             {{ unreadAlerts.length }} {{ unreadAlerts.length === 1 ? 'alerta' : 'alertas' }}
           </span>
-          <span class="pill" :class="dbBadge.cls" :title="dbError || 'Estado de sincronización de base de datos'">
-            {{ dbBadge.label }}
+          <span class="pill" :class="syncBadge.cls" :title="dbError || 'Estado de conexión del sistema'">
+            <span class="live-dot" :class="{ pulsing: syncBadge.pulsing }" />
+            {{ syncBadge.label }}
           </span>
         </div>
       </div>
     </header>
 
     <main class="main-container">
-      <div v-if="dbStatus === 'error' && dbError" class="alert-banner warning">
-        <span>
-          No se pudo sincronizar con Firestore ({{ dbError }}). Revisa las reglas de seguridad en Firebase Console.
-        </span>
-      </div>
-
       <section v-if="visibleAlerts.length > 0" aria-live="polite" style="margin-bottom: 1rem">
         <div
           v-for="alert in visibleAlerts"
@@ -99,7 +95,10 @@ onMounted(() => {
     </main>
 
     <footer class="footer">
-      Jardín Zent · NodeMCU ESP8266 + HW-390 + Nuxt 4 + Firebase Firestore · Integración de Competencias II — Etapa III
+      <span style="display: inline-flex; align-items: center; gap: 0.45rem; justify-content: center">
+        <OrchidLogo :size="18" />
+        Jardín Zent · Monitoreo ambiental y calendario de riego para orquídeas
+      </span>
     </footer>
   </div>
 </template>

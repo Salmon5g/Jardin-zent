@@ -89,11 +89,8 @@ async function requestBrowserNotifications() {
   notificationState.value = await Notification.requestPermission()
 }
 
-function formatDays(days: number[]) {
-  return dayOptions
-    .filter((d) => days.includes(d.value))
-    .map((d) => d.label)
-    .join(', ')
+function formatDayList(days: number[]) {
+  return dayOptions.filter((d) => days.includes(d.value)).map((d) => d.label)
 }
 </script>
 
@@ -102,7 +99,7 @@ function formatDays(days: number[]) {
     <div class="page-header">
       <div>
         <h1>Calendario de Riego</h1>
-        <p>Configura días y horas de riego y gestiona los recordatorios automáticos (RF1 y RF2).</p>
+        <p>Programa los días y horas ideales para mantener hidratadas tus orquídeas.</p>
       </div>
       <div class="btn-row">
         <button
@@ -111,7 +108,7 @@ function formatDays(days: number[]) {
           class="btn btn-primary"
           @click="requestBrowserNotifications"
         >
-          Activar notificaciones del navegador
+          Activar notificaciones
         </button>
         <span v-else-if="notificationState === 'granted'" class="pill pill-optimal">
           Notificaciones activas
@@ -119,24 +116,42 @@ function formatDays(days: number[]) {
       </div>
     </div>
 
-    <section class="card" style="margin-bottom: 1rem">
-      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem">
-        <div>
-          <h2 class="card-title" style="margin-bottom: 0.2rem">Próximo riego programado</h2>
-          <p v-if="nextWatering" style="margin: 0">
-            <strong>{{ nextWatering.schedule.label }}</strong> · {{ nextWatering.dayLabel }} a las
-            <strong>{{ nextWatering.schedule.time }}</strong>
-          </p>
-          <p v-else class="muted" style="margin: 0">
-            No hay horarios activos. Crea o activa un horario abajo para recibir recordatorios.
-          </p>
+    <section class="orchid-hero-dark">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem">
+        <div style="display: flex; align-items: center; gap: 1rem">
+          <div
+            style="
+              width: 54px;
+              height: 54px;
+              border-radius: 16px;
+              background: rgba(243, 242, 236, 0.16);
+              display: grid;
+              place-items: center;
+              flex-shrink: 0;
+            "
+          >
+            <OrchidLogo :size="36" />
+          </div>
+          <div>
+            <p class="muted" style="margin: 0; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em">
+              Próximo riego programado
+            </p>
+            <p v-if="nextWatering" style="margin: 0.2rem 0 0; font-size: 1.2rem; font-weight: 700">
+              {{ nextWatering.schedule.label }} · {{ nextWatering.dayLabel }} a las {{ nextWatering.schedule.time }}
+            </p>
+            <p v-else class="muted" style="margin: 0.2rem 0 0">
+              Aún no hay horarios activos. Agrega tu primer recordatorio abajo.
+            </p>
+          </div>
         </div>
-        <span v-if="nextWatering" class="pill pill-info">{{ nextWatering.countdown }}</span>
+        <span v-if="nextWatering" class="pill pill-plum" style="font-size: 0.86rem; padding: 0.36rem 0.9rem">
+          {{ nextWatering.countdown }}
+        </span>
       </div>
     </section>
 
     <div class="grid grid-2">
-      <section class="card">
+      <section class="card card-accent">
         <h2 class="card-title">{{ editingId ? 'Editar horario de riego' : 'Nuevo horario de riego' }}</h2>
 
         <form @submit.prevent="handleSave">
@@ -147,7 +162,7 @@ function formatDays(days: number[]) {
               v-model="label"
               class="input"
               type="text"
-              placeholder="Ej. Riego matutino invernadero"
+              placeholder="Ej. Riego matutino Phalaenopsis"
               required
             >
           </div>
@@ -180,18 +195,18 @@ function formatDays(days: number[]) {
               v-model="notes"
               class="input"
               type="text"
-              placeholder="Ej. Usar agua a temperatura ambiente"
+              placeholder="Ej. Usar agua a temperatura ambiente sin encharcar"
             >
           </div>
 
           <div class="field">
-            <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer">
+            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer">
               <input v-model="enabled" type="checkbox">
               <span>Horario activo para recordatorios</span>
             </label>
           </div>
 
-          <p v-if="feedback" class="muted" style="margin-bottom: 0.75rem; color: var(--primary)">
+          <p v-if="feedback" class="muted" style="margin-bottom: 0.75rem; color: var(--royal); font-weight: 600">
             {{ feedback }}
           </p>
 
@@ -204,28 +219,40 @@ function formatDays(days: number[]) {
         </form>
       </section>
 
-      <section class="card">
+      <section class="card card-accent">
         <h2 class="card-title">Horarios configurados ({{ schedules.length }})</h2>
         <p v-if="schedules.length === 0" class="muted">
           No hay horarios registrados todavía. Crea tu primer horario en el formulario.
         </p>
 
-        <div v-else class="grid" style="gap: 0.75rem; margin-top: 0.75rem">
+        <div v-else class="grid" style="gap: 0.8rem; margin-top: 0.85rem">
           <article
             v-for="item in schedules"
             :key="item.id"
-            style="border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem"
+            class="schedule-card"
+            :class="{ paused: !item.enabled }"
           >
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem">
-              <strong>{{ item.label }}</strong>
+              <strong style="color: var(--plum); font-size: 1rem">{{ item.label }}</strong>
               <span class="pill" :class="item.enabled ? 'pill-optimal' : 'pill-warning'">
                 {{ item.enabled ? 'Activo' : 'Pausado' }}
               </span>
             </div>
-            <p class="muted" style="margin: 0.35rem 0">
-              {{ formatDays(item.daysOfWeek) }} · <strong>{{ item.time }}</strong>
-            </p>
-            <p v-if="item.notes" class="muted" style="margin: 0 0 0.65rem">{{ item.notes }}</p>
+
+            <div class="btn-row" style="margin: 0.55rem 0">
+              <span class="pill pill-info">{{ item.time }}</span>
+              <span
+                v-for="dayLabel in formatDayList(item.daysOfWeek)"
+                :key="dayLabel"
+                class="pill"
+                style="background: var(--surface-blush); color: var(--plum)"
+              >
+                {{ dayLabel }}
+              </span>
+            </div>
+
+            <p v-if="item.notes" class="muted" style="margin: 0 0 0.7rem">{{ item.notes }}</p>
+
             <div class="btn-row">
               <button type="button" class="btn" @click="toggleSchedule(item.id)">
                 {{ item.enabled ? 'Desactivar' : 'Activar' }}

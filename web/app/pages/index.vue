@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import orchidHeroImg from '~/assets/images/orchid-hero.png'
+
 const {
   settings,
   sensor,
@@ -56,8 +58,8 @@ const evaluation = computed(() => {
   if (!latest.value) {
     return {
       status: 'warning' as const,
-      reasons: ['Esperando la primera lectura desde el sensor físico (NodeMCU ESP8266).'],
-      advice: 'Verifica que el NodeMCU esté encendido y conectado en el módulo Conectar Sensores.'
+      reasons: ['Esperando la primera lectura desde el sensor físico del invernadero.'],
+      advice: 'Verifica la conexión del sensor en la sección Conectar Sensores.'
     }
   }
   return evaluateHumidityCondition(latest.value.humidity, settings.value)
@@ -134,7 +136,7 @@ function saveHumidityRanges() {
     <div class="page-header">
       <div>
         <h1>Datos en Tiempo Real</h1>
-        <p>Monitoreo en vivo de humedad con sensor físico conectado a Firestore (RF4 y RF7/RF8).</p>
+        <p>Monitoreo continuo del microclima de humedad para tus orquídeas.</p>
       </div>
       <div class="btn-row">
         <button type="button" class="btn btn-primary" :disabled="checking" @click="refreshConnection">
@@ -143,22 +145,22 @@ function saveHumidityRanges() {
       </div>
     </div>
 
-    <div class="grid grid-2" style="margin-bottom: 1rem">
-      <article class="card">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem">
-          <h2 class="card-title">Humedad medida</h2>
-          <span
-            class="pill"
-            :class="
-              latest && latest.humidity >= settings.humidityMin && latest.humidity <= settings.humidityMax
-                ? 'pill-optimal'
-                : 'pill-warning'
-            "
-          >
-            Meta ~{{ settings.humidityTarget }} %
+    <section class="orchid-hero">
+      <div>
+        <div class="orchid-hero-eyebrow">
+          <OrchidLogo :size="15" />
+          Lectura en vivo · {{ sensor.name }}
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.85rem">
+          <p class="metric-value" style="margin: 0">
+            {{ latest ? `${latest.humidity.toFixed(1)} %` : '-- %' }}
+          </p>
+          <span class="pill" :class="`pill-${evaluation.status}`">
+            <span class="live-dot" :class="{ pulsing: sensor.status === 'online' }" />
+            {{ statusLabel }}
           </span>
         </div>
-        <p class="metric-value">{{ latest ? `${latest.humidity.toFixed(1)} %` : '-- %' }}</p>
 
         <div class="gauge-track" aria-label="Medidor visual de humedad">
           <div
@@ -175,20 +177,27 @@ function saveHumidityRanges() {
           />
         </div>
         <div class="gauge-scale">
-          <span>0 %</span>
-          <span>Óptimo: {{ settings.humidityMin }}–{{ settings.humidityMax }} %</span>
-          <span>100 %</span>
+          <span>0 % seco</span>
+          <span>Franja óptima: {{ settings.humidityMin }} % – {{ settings.humidityMax }} % (meta {{ settings.humidityTarget }} %)</span>
+          <span>100 % húmedo</span>
         </div>
 
-        <p class="muted" style="margin: 0.65rem 0 0">
-          Actualizado: <strong>{{ relativeAgeText }}</strong>
-          <span v-if="latest?.rawAdc !== null && latest?.rawAdc !== undefined"> · ADC crudo: {{ latest.rawAdc }}</span>
+        <p class="muted" style="margin: 0.75rem 0 0">
+          Actualizado <strong>{{ relativeAgeText }}</strong>
+          <span v-if="latest?.rawAdc !== null && latest?.rawAdc !== undefined"> · ADC {{ latest.rawAdc }}</span>
+          · {{ formatTime(latest?.recordedAt) }}
         </p>
-      </article>
+      </div>
 
-      <article class="card">
+      <div class="orchid-hero-media">
+        <img :src="orchidHeroImg" alt="Orquídea Phalaenopsis púrpura de Jardín Zent">
+      </div>
+    </section>
+
+    <div class="grid grid-3" style="margin-bottom: 0.9rem">
+      <article class="card card-accent">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem">
-          <h2 class="card-title">Estado del sensor</h2>
+          <h2 class="card-title" style="margin: 0">Estado del sensor</h2>
           <span
             class="pill"
             :class="
@@ -202,46 +211,41 @@ function saveHumidityRanges() {
             {{ sensorStatusLabel }}
           </span>
         </div>
-        <p style="margin: 0.45rem 0 0.2rem; font-weight: 700">{{ sensor.name }}</p>
+        <p style="margin: 0.65rem 0 0.2rem; font-weight: 700; color: var(--plum)">{{ sensor.name }}</p>
         <p class="muted" style="margin: 0">
-          {{ sensor.hardwareModel }} · {{ sensor.boardModel }} · {{ sensor.connectionType.toUpperCase() }}
+          {{ sensor.hardwareModel }} · {{ sensor.boardModel }}
         </p>
-        <p class="muted" style="margin: 0.45rem 0 0">Última lectura: {{ formatTime(latest?.recordedAt) }}</p>
-        <p class="muted" style="margin: 0.35rem 0 0">
-          Límite de desconexión: <strong>{{ settings.staleThresholdSeconds }} s</strong>
+        <p class="muted" style="margin: 0.45rem 0 0">
+          Conexión: <strong>{{ sensor.connectionType.toUpperCase() }}</strong> · Límite: {{ settings.staleThresholdSeconds }} s
         </p>
       </article>
-    </div>
 
-    <div class="grid grid-2" style="margin-bottom: 1rem">
-      <article class="card">
+      <article class="card card-accent">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem">
-          <h2 class="card-title" style="margin: 0">Evaluación de humedad</h2>
+          <h2 class="card-title" style="margin: 0">Cuidado recomendado</h2>
           <span class="pill" :class="`pill-${evaluation.status}`">{{ statusLabel }}</span>
         </div>
-        <p style="margin: 0.4rem 0 0.6rem">{{ evaluation.advice }}</p>
-        <ul v-if="evaluation.reasons.length > 0" style="margin: 0; padding-left: 1.2rem; color: var(--danger)">
+        <p style="margin: 0.35rem 0 0.5rem; font-size: 0.92rem">{{ evaluation.advice }}</p>
+        <ul v-if="evaluation.reasons.length > 0" style="margin: 0; padding-left: 1.15rem; color: var(--danger); font-size: 0.86rem">
           <li v-for="reason in evaluation.reasons" :key="reason">{{ reason }}</li>
         </ul>
       </article>
 
-      <article class="card">
+      <article class="card card-accent">
         <h2 class="card-title">Resumen operativo</h2>
         <p class="muted" style="margin: 0.35rem 0">
           Próximo riego:
-          <strong v-if="nextWatering">
-            {{ nextWatering.dayLabel }} {{ nextWatering.schedule.time }} ({{ nextWatering.countdown }}) —
-            {{ nextWatering.schedule.label }}
+          <strong v-if="nextWatering" style="color: var(--plum)">
+            {{ nextWatering.dayLabel }} {{ nextWatering.schedule.time }} ({{ nextWatering.countdown }})
           </strong>
-          <strong v-else>Sin riegos activos programados</strong>
+          <strong v-else>Sin riegos activos</strong>
         </p>
         <p class="muted" style="margin: 0.35rem 0">
           Horarios activos: <strong>{{ activeSchedulesCount }}</strong> · Historial cada
           <strong>{{ settings.historyIntervalMinutes }} min</strong>
         </p>
-        <div class="btn-row" style="margin-top: 0.9rem">
-          <NuxtLink to="/calendario" class="btn">Calendario de Riego</NuxtLink>
-          <NuxtLink to="/sensores" class="btn">Conectar Sensores</NuxtLink>
+        <div class="btn-row" style="margin-top: 0.85rem">
+          <NuxtLink to="/calendario" class="btn">Calendario</NuxtLink>
           <NuxtLink to="/historial" class="btn">Historial</NuxtLink>
         </div>
       </article>
@@ -250,8 +254,8 @@ function saveHumidityRanges() {
     <div class="grid grid-2">
       <section class="card">
         <h2 class="card-title">Configurar rangos óptimos de humedad</h2>
-        <p class="muted" style="margin: 0 0 0.85rem">
-          Los cambios se guardan en Firestore y se aplican al instante en las alertas del servidor y del panel.
+        <p class="muted" style="margin: 0 0 0.9rem">
+          Personaliza la franja ideal para tus orquídeas; las alertas se actualizan al instante.
         </p>
         <form @submit.prevent="saveHumidityRanges">
           <div class="field-row">
@@ -268,7 +272,7 @@ function saveHumidityRanges() {
               <input id="hum-max" v-model.number="maxInput" class="input" type="number" min="1" max="100" required>
             </div>
           </div>
-          <p v-if="rangeFeedback" class="muted" style="margin: 0 0 0.7rem; color: var(--primary)">
+          <p v-if="rangeFeedback" class="muted" style="margin: 0 0 0.7rem; color: var(--royal); font-weight: 600">
             {{ rangeFeedback }}
           </p>
           <button type="submit" class="btn btn-primary">Guardar rangos</button>
@@ -276,7 +280,7 @@ function saveHumidityRanges() {
       </section>
 
       <section class="card">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.7rem">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem">
           <h2 class="card-title" style="margin: 0">Centro de alertas recientes ({{ recentAlerts.length }})</h2>
           <button v-if="unreadCount > 0" type="button" class="btn" @click="acknowledgeAllAlerts">
             Marcar todas leídas
@@ -284,7 +288,7 @@ function saveHumidityRanges() {
         </div>
 
         <p v-if="recentAlerts.length === 0" class="muted" style="margin: 0">
-          Sin alertas registradas todavía.
+          Sin alertas registradas todavía. Todo marcha tranquilo en tu invernadero.
         </p>
 
         <div v-else class="alert-list">
